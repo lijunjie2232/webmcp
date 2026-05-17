@@ -119,9 +119,15 @@ class PageParser {
     const duration = Date.now() - startTime;
     console.error(`[${this.tag}] === PARSE FAILED ===`);
     console.error(`[${this.tag}] Duration: ${duration}ms`);
-    console.error(`[${this.tag}] Error:`, lastError.message);
-    console.error(`[${this.tag}] Stack trace:`, lastError.stack);
-    throw lastError;
+    if (lastError) {
+      console.error(`[${this.tag}] Error:`, lastError.message);
+      console.error(`[${this.tag}] Stack trace:`, lastError.stack);
+      throw lastError;
+    } else {
+      const error = new Error('Parse failed without error details');
+      console.error(`[${this.tag}] Error: Parse failed without error details`);
+      throw error;
+    }
   }
 
   /**

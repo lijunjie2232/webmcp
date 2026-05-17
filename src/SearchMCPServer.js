@@ -192,8 +192,16 @@ class SearchMCPServer {
       }
       
       // For parse_url tool, also normalize 'query' to 'url' if 'url' is not provided
-      if (toolName === 'parse_url' && args.query && !args.url) {
-        normalizedArgs.url = args.query;
+      if (toolName === 'parse_url') {
+        if (args.query && !args.url) {
+          console.log(`[MCP] Normalizing 'query' parameter to 'url' for parse_url tool`);
+          normalizedArgs.url = args.query;
+        }
+        
+        // Validate that url is provided after normalization
+        if (!normalizedArgs.url) {
+          throw new Error(`Missing required parameter: 'url' must be provided for parse_url (received: ${JSON.stringify(args)})`);
+        }
       }
       
       // Validate that we have a keyword for search operations
