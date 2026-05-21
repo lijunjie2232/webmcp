@@ -242,17 +242,17 @@ class SearchMCPServer {
         case 'deep_search':
           console.log(`[MCP] Executing deep_search tool`);
           console.log(`[MCP] Keyword: ${normalizedArgs.keyword}`);
-          console.log(`[MCP] Engines: ${(normalizedArgs.engines || ['google']).join(', ')}`);
-          console.log(`[MCP] Max results per engine: ${normalizedArgs.maxResultsPerEngine || 5}`);
-          console.log(`[MCP] Parser count: ${normalizedArgs.parserNum || 3}`);
+          console.log(`[MCP] Engines: ${(normalizedArgs.engines || ['bing', 'yahoojapan']).join(', ')}`);
+          console.log(`[MCP] Max results per engine: ${normalizedArgs.maxResultsPerEngine || 3}`);
+          console.log(`[MCP] Parser count: ${normalizedArgs.parserNum || 2}`);
           if (normalizedArgs.language) {
             console.log(`[MCP] Language override: ${normalizedArgs.language}`);
             await this.setLanguage(normalizedArgs.language);
           }
           result = await this.deepSearch.deepSearch(normalizedArgs.keyword, {
-            engines: normalizedArgs.engines || ['google'],
-            maxResultsPerEngine: normalizedArgs.maxResultsPerEngine || 5,
-            parserNum: normalizedArgs.parserNum || 3
+            engines: normalizedArgs.engines || ['bing', 'yahoojapan'],
+            maxResultsPerEngine: normalizedArgs.maxResultsPerEngine || 3,
+            parserNum: normalizedArgs.parserNum || 2
           });
           console.log(`[MCP] Deep search completed, found ${result.length} documents`);
           break;
