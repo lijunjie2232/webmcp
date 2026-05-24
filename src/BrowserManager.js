@@ -12,6 +12,9 @@ const BROWSER_DIR = path.join(PROJECT_ROOT, 'browser');
 const CLOAKBROWSER_PATH = path.join(BROWSER_DIR, 'cloakbrowser', 'chrome');
 
 class BrowserManager {
+  static sharedBrowser = null;
+  static launchPromise = null;
+
   constructor(options = {}) {
     this.browser = null;
     this.page = null;
@@ -23,25 +26,40 @@ class BrowserManager {
   }
 
   async initialize() {
-    if (!this.browser) {
+    if (BrowserManager.sharedBrowser) {
+      this.browser = BrowserManager.sharedBrowser;
+      return this.browser;
+    }
+
+    if (BrowserManager.launchPromise) {
+      this.browser = await BrowserManager.launchPromise;
+      return this.browser;
+    }
+
+    BrowserManager.launchPromise = (async () => {
       console.log('Launching browser with cloakbrowser...');
+      let browser;
       
       // Check if custom CloakBrowser binary exists
       if (fs.existsSync(CLOAKBROWSER_PATH)) {
         console.log(`Using custom CloakBrowser binary: ${CLOAKBROWSER_PATH}`);
-        this.browser = await launch({
+        browser = await launch({
           executablePath: CLOAKBROWSER_PATH,
           headless: this.headless
         });
       } else {
         console.log('Custom binary not found, using default cloakbrowser...');
-        this.browser = await launch({
+        browser = await launch({
           headless: this.headless
         });
       }
       
       console.log('Browser launched successfully');
-    }
+      BrowserManager.sharedBrowser = browser;
+      return browser;
+    })();
+
+    this.browser = await BrowserManager.launchPromise;
     return this.browser;
   }
 
@@ -135,11 +153,23 @@ class BrowserManager {
   }
 
   async close() {
-    if (this.browser) {
-      await this.browser.close();
-      console.log('Browser closed successfully');
-      this.browser = null;
+    if (this.page) {
+      await this.page.close();
       this.page = null;
+      console.log('Page closed successfully');
+    }
+    // Don't close the shared browser here, as it might be used by other instances
+    this.browser = null;
+  }
+
+  // Static method to completely shutdown the browser
+  static async closeBrowser() {
+    if (BrowserManager.sharedBrowser) {
+      console.log('Closing shared browser...');
+      await BrowserManager.sharedBrowser.close();
+      BrowserManager.sharedBrowser = null;
+      BrowserManager.launchPromise = null;
+      console.log('Shared browser closed');
     }
   }
 
