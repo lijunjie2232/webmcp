@@ -1,4 +1,7 @@
 import BrowserManager from '../BrowserManager.js';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { PDFParse } = require('pdf-parse');
 
 class PageParser {
   constructor(browserManager, tag = 'page', options = {}) {
@@ -65,6 +68,12 @@ class PageParser {
         '.css', '.scss', '.less',
         '.mp4', '.webm', '.avi', '.mov', '.mp3', '.wav'
       ];
+
+      // Specifically allow PDF files even if they might match some criteria
+      if (url.toLowerCase().endsWith('.pdf')) {
+        route.continue();
+        return;
+      }
 
       const shouldBlockByExtension = blockedExtensions.some(ext =>
         url.toLowerCase().includes(ext)
@@ -168,20 +177,104 @@ class PageParser {
 
       let response;
       let navigationError = null;
+      let isPdf = false;
       
       try {
         response = await this.page.goto(url, {
           waitUntil: waitStrategy,
           timeout: navigationTimeout
         });
+
+        // Check if response is a PDF
+        if (response) {
+          const contentType = response.headers()['content-type'] || '';
+          const isPdfUrl = url.toLowerCase().split('?')[0].endsWith('.pdf');
+          if (contentType.toLowerCase().includes('application/pdf') || isPdfUrl) {
+            console.log(`[${this.tag}] Detected PDF content (Content-Type: ${contentType})`);
+            isPdf = true;
+          }
+        }
       } catch (navError) {
         navigationError = navError;
         console.warn(`[${this.tag}] Navigation error occurred: ${navError.message}`);
-        console.warn(`[${this.tag}] Attempting to extract available content from partially loaded page...`);
       }
 
       const loadTime = Date.now() - startTime;
       console.log(`[${this.tag}] Navigation phase completed in ${loadTime}ms`);
+
+      // Handle PDF content specifically
+      if (isPdf && response && response.status() === 200) {
+        let parser = null;
+        try {
+          console.log(`[${this.tag}] Extracting text from PDF (URL-based)...`);
+          
+          // Try URL-based parsing first as it often bypasses browser-specific blocks
+          parser = new PDFParse({ 
+            url: url,
+            disableRange: true,
+            disableStream: true,
+            stopAtErrors: false
+          });
+          
+          let pdfData;
+          try {
+            pdfData = await parser.getText();
+          } catch (urlError) {
+            console.warn(`[${this.tag}] URL-based PDF parsing failed: ${urlError.message}. Trying buffer-based fallback...`);
+            
+            // Fallback to buffer-based parsing
+            const buffer = await response.body();
+            console.log(`[${this.tag}] PDF Buffer size: ${buffer.length} bytes`);
+            
+            // Check PDF header signature (%PDF-)
+            const header = buffer.toString('utf8', 0, 5);
+            if (header !== '%PDF-') {
+              throw new Error(`Invalid PDF signature: ${header}`);
+            }
+
+            const uint8Array = new Uint8Array(buffer);
+            const fallbackParser = new PDFParse({ 
+              data: uint8Array,
+              disableRange: true,
+              disableStream: true,
+              stopAtErrors: false
+            });
+            pdfData = await fallbackParser.getText();
+            await fallbackParser.destroy();
+          }
+          
+          const textContent = (pdfData.text || '')
+            .split('\n')
+            .map(line => line.trim())
+            .filter(line => line.length > 0)
+            .join('\n');
+            
+          const maxLength = options.maxContentLength;
+          const limitedContent = textContent.length > maxLength
+            ? textContent.substring(0, maxLength) + '...\n[Content truncated due to length]'
+            : textContent;
+
+          return {
+            title: url.split('/').pop() || 'PDF Document',
+            content: limitedContent,
+            url: url,
+            tag: this.tag,
+            statusCode: response.status(),
+            isPdf: true
+          };
+        } catch (pdfError) {
+          console.error(`[${this.tag}] PDF extraction failed: ${pdfError.message}`);
+          // Fall through to normal extraction if PDF parsing fails
+        } finally {
+          if (parser) {
+            try {
+              await parser.destroy();
+            } catch (e) {
+              console.warn(`[${this.tag}] Error destroying PDF parser: ${e.message}`);
+            }
+          }
+        }
+      }
 
       // Check if we have a response (may be null if navigation completely failed)
       let statusCode = 0;

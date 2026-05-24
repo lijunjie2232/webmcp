@@ -15,7 +15,8 @@
     "test:language-comprehensive": "node tests/test-language-comprehensive.js",
     "test:language-examples": "node tests/test-language-examples.js",
     "docs:build": "cd docs && mkdocs build",
-    "docs:serve": "cd docs && mkdocs serve"
+    "docs:serve": "cd docs && mkdocs serve",
+    "binary:sync": "node scripts/binary-sync.js"
   },
   "keywords": [
     "mcp",
@@ -30,8 +31,11 @@
   "author": "lijunjie2232",
   "license": "GPL-3.0",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "cloakbrowser": "^0.3.28",
-    "playwright-core": "^1.59.1"
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "cloakbrowser": "^0.3.30",
+    "node-fetch": "^3.3.2",
+    "pdf-parse": "^2.4.5",
+    "pdf-parse-fork": "^1.2.0",
+    "playwright-core": "^1.60.0"
   }
 }
