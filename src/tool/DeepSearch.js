@@ -9,7 +9,22 @@ class DeepSearch {
   constructor(options = {}) {
     this.browserManager = new BrowserManager(options);
     this.engines = {};
-    this.parserNum = options.parserNum || 3; // Default to 3 parallel parsers
+    
+    // Default settings, can be overridden by env vars or options
+    const envParserNum = process.env.DEEP_SEARCH_PARALLEL_NUM ? parseInt(process.env.DEEP_SEARCH_PARALLEL_NUM) : null;
+    this.parserNum = options.parserNum !== undefined ? options.parserNum : (envParserNum || 2);
+
+    const envEngines = process.env.DEEP_SEARCH_ENGINES ? process.env.DEEP_SEARCH_ENGINES.split(',').map(e => e.trim()) : null;
+    this.defaultEngines = options.engines || envEngines || ['yahoojapan'];
+
+    const envMaxResults = process.env.DEEP_SEARCH_MAX_RESULTS ? parseInt(process.env.DEEP_SEARCH_MAX_RESULTS) : null;
+    this.defaultMaxResultsPerEngine = options.maxResultsPerEngine !== undefined ? options.maxResultsPerEngine : (envMaxResults || 3);
+    
+    console.log('[DeepSearch] Configuration initialized:');
+    console.log(`  - Parallel parsers: ${this.parserNum} (from ${options.parserNum !== undefined ? 'options' : (envParserNum ? 'env' : 'default')})`);
+    console.log(`  - Default engines: ${this.defaultEngines.join(', ')} (from ${options.engines ? 'options' : (envEngines ? 'env' : 'default')})`);
+    console.log(`  - Max results per engine: ${this.defaultMaxResultsPerEngine} (from ${options.maxResultsPerEngine !== undefined ? 'options' : (envMaxResults ? 'env' : 'default')})`);
+
     this.initialized = false;
   }
 
@@ -84,16 +99,14 @@ class DeepSearch {
   async deepSearch(keyword, options = {}) {
     console.log(`[DeepSearch] === DEEP SEARCH STARTED ===`);
     
-    const {
-      engines = ['google'],
-      maxResultsPerEngine = 5,
-      parserNum = this.parserNum
-    } = options;
+    const engines = options.engines || this.defaultEngines;
+    const maxResultsPerEngine = options.maxResultsPerEngine !== undefined ? options.maxResultsPerEngine : this.defaultMaxResultsPerEngine;
+    const parserNum = options.parserNum !== undefined ? options.parserNum : this.parserNum;
 
     console.log(`[DeepSearch] Keyword: "${keyword}"`);
-    console.log(`[DeepSearch] Engines: ${engines.join(', ')}`);
-    console.log(`[DeepSearch] Max results per engine: ${maxResultsPerEngine}`);
-    console.log(`[DeepSearch] Parallel parsers: ${parserNum}`);
+    console.log(`[DeepSearch] Engines: ${engines.join(', ')} (from ${options.engines ? 'call options' : 'instance default'})`);
+    console.log(`[DeepSearch] Max results per engine: ${maxResultsPerEngine} (from ${options.maxResultsPerEngine !== undefined ? 'call options' : 'instance default'})`);
+    console.log(`[DeepSearch] Parallel parsers: ${parserNum} (from ${options.parserNum !== undefined ? 'call options' : 'instance default'})`);
     console.log(`[DeepSearch] Options:`, JSON.stringify(options, null, 2));
 
     const startTime = Date.now();
