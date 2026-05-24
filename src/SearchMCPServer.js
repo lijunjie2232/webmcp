@@ -26,12 +26,13 @@ class SearchMCPServer {
             },
             engine: {
               type: 'string',
-              description: 'The search engine to use (google, bing, duckduckgo)',
-              default: 'google'
+              description: 'The search engine to use (google, bing, duckduckgo, yahoojapan)',
+              default: 'yahoojapan'
             },
             language: {
               type: 'string',
-              description: 'Optional language/locale override for this search (e.g., "en-US", "ja-JP")'
+              description: 'Optional language/locale override for this search (e.g., "en-US", "ja-JP")',
+	      default: 'ja-JP'
             }
           },
           required: []
@@ -86,18 +87,15 @@ class SearchMCPServer {
               items: {
                 type: 'string'
               },
-              description: 'List of search engines to use (google, bing, duckduckgo, yahoojapan)',
-              default: ['google']
+              description: 'List of search engines to use (google, bing, duckduckgo, yahoojapan)'
             },
             maxResultsPerEngine: {
               type: 'number',
-              description: 'Maximum number of results to fetch per engine',
-              default: 3
+              description: 'Maximum number of results to fetch per engine'
             },
             parserNum: {
               type: 'number',
-              description: 'Number of parallel page parsers to use',
-              default: 3
+              description: 'Number of parallel page parsers to use'
             },
             language: {
               type: 'string',
@@ -242,17 +240,17 @@ class SearchMCPServer {
         case 'deep_search':
           console.log(`[MCP] Executing deep_search tool`);
           console.log(`[MCP] Keyword: ${normalizedArgs.keyword}`);
-          console.log(`[MCP] Engines: ${(normalizedArgs.engines || ['bing', 'yahoojapan']).join(', ')}`);
-          console.log(`[MCP] Max results per engine: ${normalizedArgs.maxResultsPerEngine || 3}`);
-          console.log(`[MCP] Parser count: ${normalizedArgs.parserNum || 2}`);
+          console.log(`[MCP] Engines: ${(normalizedArgs.engines || this.deepSearch.defaultEngines).join(', ')} (from ${normalizedArgs.engines ? 'args' : 'server default'})`);
+          console.log(`[MCP] Max results per engine: ${normalizedArgs.maxResultsPerEngine || this.deepSearch.defaultMaxResultsPerEngine} (from ${normalizedArgs.maxResultsPerEngine !== undefined ? 'args' : 'server default'})`);
+          console.log(`[MCP] Parser count: ${normalizedArgs.parserNum || this.deepSearch.parserNum} (from ${normalizedArgs.parserNum !== undefined ? 'args' : 'server default'})`);
           if (normalizedArgs.language) {
             console.log(`[MCP] Language override: ${normalizedArgs.language}`);
             await this.setLanguage(normalizedArgs.language);
           }
           result = await this.deepSearch.deepSearch(normalizedArgs.keyword, {
-            engines: normalizedArgs.engines || ['bing', 'yahoojapan'],
-            maxResultsPerEngine: normalizedArgs.maxResultsPerEngine || 3,
-            parserNum: normalizedArgs.parserNum || 2
+            engines: normalizedArgs.engines,
+            maxResultsPerEngine: normalizedArgs.maxResultsPerEngine,
+            parserNum: normalizedArgs.parserNum
           });
           console.log(`[MCP] Deep search completed, found ${result.length} documents`);
           break;
