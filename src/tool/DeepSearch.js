@@ -8,7 +8,6 @@ import YahooJapanSearch from '../engine/YahooJapanSearch.js';
 class DeepSearch {
   constructor(options = {}) {
     this.browserManager = new BrowserManager(options);
-    this.engines = {};
     
     // Default settings, can be overridden by env vars or options
     const envParserNum = process.env.DEEP_SEARCH_PARALLEL_NUM ? parseInt(process.env.DEEP_SEARCH_PARALLEL_NUM) : null;
@@ -45,46 +44,42 @@ class DeepSearch {
    * @returns {Object} - Search engine instance
    */
   getEngine(engineName) {
-    if (!this.engines[engineName]) {
-      switch (engineName.toLowerCase()) {
-        case 'google':
-          this.engines[engineName] = new GoogleSearch({
-            locale: this.browserManager.locale,
-            timezoneId: this.browserManager.timezoneId,
-            geolocation: this.browserManager.geolocation
-          });
-          break;
-        case 'bing':
-          this.engines[engineName] = new BingSearch({
-            locale: this.browserManager.locale,
-            timezoneId: this.browserManager.timezoneId,
-            geolocation: this.browserManager.geolocation
-          });
-          break;
-        case 'duckduckgo':
-          this.engines[engineName] = new DuckDuckGoSearch({
-            locale: this.browserManager.locale,
-            timezoneId: this.browserManager.timezoneId,
-            geolocation: this.browserManager.geolocation
-          });
-          break;
-        case 'yahoojapan':
-          this.engines[engineName] = new YahooJapanSearch({
-            locale: this.browserManager.locale,
-            timezoneId: this.browserManager.timezoneId,
-            geolocation: this.browserManager.geolocation
-          });
-          break;
-        default:
-          throw new Error(`Unsupported search engine: ${engineName}`);
-      }
-      
-      // Share the browser manager with the engine
-      this.engines[engineName].browserManager = this.browserManager;
-      console.log(`Engine '${engineName}' created on-demand`);
+    let engine;
+    switch (engineName.toLowerCase()) {
+      case 'google':
+        engine = new GoogleSearch({
+          locale: this.browserManager.locale,
+          timezoneId: this.browserManager.timezoneId,
+          geolocation: this.browserManager.geolocation
+        });
+        break;
+      case 'bing':
+        engine = new BingSearch({
+          locale: this.browserManager.locale,
+          timezoneId: this.browserManager.timezoneId,
+          geolocation: this.browserManager.geolocation
+        });
+        break;
+      case 'duckduckgo':
+        engine = new DuckDuckGoSearch({
+          locale: this.browserManager.locale,
+          timezoneId: this.browserManager.timezoneId,
+          geolocation: this.browserManager.geolocation
+        });
+        break;
+      case 'yahoojapan':
+        engine = new YahooJapanSearch({
+          locale: this.browserManager.locale,
+          timezoneId: this.browserManager.timezoneId,
+          geolocation: this.browserManager.geolocation
+        });
+        break;
+      default:
+        throw new Error(`Unsupported search engine: ${engineName}`);
     }
     
-    return this.engines[engineName];
+    console.log(`Engine '${engineName}' created`);
+    return engine;
   }
 
   /**
@@ -114,64 +109,33 @@ class DeepSearch {
     // Ensure browser is initialized
     await this.initialize();
 
-    // Step 1: Collect search results from all specified engines
-    const allResults = [];
-    
-    for (const engineName of engines) {
+    // Step 1: Collect search results from all specified engines in parallel
+    console.log(`[DeepSearch] Starting parallel search on ${engines.length} engines`);
+    const searchPromises = engines.map(async (engineName) => {
       try {
         console.log(`[DeepSearch] Processing engine: ${engineName}`);
         const engine = this.getEngine(engineName);
         
-        // Create a temporary page for search
-        const context = await this.browserManager.browser.newContext({
-          locale: this.browserManager.locale,
-          timezoneId: this.browserManager.timezoneId,
-          ...(this.browserManager.geolocation && { geolocation: this.browserManager.geolocation }),
-          permissions: this.browserManager.geolocation ? ['geolocation'] : []
-        });
-        
-        const page = await context.newPage();
-        
-        // Block unnecessary resources
-        await page.route('**/*', (route) => {
-          const resourceType = route.request().resourceType();
-          const blockList = ['image', 'media', 'font', 'stylesheet', 'imageset', 'other'];
-          
-          if (blockList.includes(resourceType)) {
-            route.abort();
-          } else {
-            route.continue();
-          }
-        });
-
-        // Temporarily assign page to engine's browser manager
-        const originalPage = engine.browserManager.page;
-        engine.browserManager.page = page;
-
-        // Perform search
+        // Perform search using the engine's own browser manager
         console.log(`[DeepSearch] Executing search on ${engineName} for "${keyword}"`);
         const searchResult = await engine.search(keyword);
         
-        // Restore original page
-        engine.browserManager.page = originalPage;
+        // Cleanup engine (closes its page)
+        await engine.cleanup();
 
-        // Close the temporary page and context
-        await page.close();
-        await context.close();
-
-        // Add engine info and limit results
-        const limitedResults = searchResult.results.slice(0, maxResultsPerEngine).map(result => ({
+        // Limit results
+        return searchResult.results.slice(0, maxResultsPerEngine).map(result => ({
           ...result,
           engine: engineName
         }));
-
-        allResults.push(...limitedResults);
-        console.log(`[DeepSearch] Engine '${engineName}' returned ${limitedResults.length} results`);
       } catch (error) {
         console.error(`[DeepSearch] Error with engine '${engineName}':`, error.message);
-        console.error(`[DeepSearch] Stack trace:`, error.stack);
+        return [];
       }
-    }
+    });
+
+    const searchResults = await Promise.all(searchPromises);
+    const allResults = searchResults.flat();
 
     console.log(`[DeepSearch] Total search results collected: ${allResults.length}`);
 
@@ -246,14 +210,6 @@ class DeepSearch {
    * Cleanup all resources
    */
   async cleanup() {
-    // Cleanup all engines
-    for (const engineName in this.engines) {
-      if (this.engines[engineName].cleanup) {
-        await this.engines[engineName].cleanup();
-      }
-    }
-    this.engines = {};
-
     // Cleanup browser manager
     await this.browserManager.close();
     this.initialized = false;
