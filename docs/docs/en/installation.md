@@ -99,7 +99,18 @@ const server = new SearchMCPServer({
 | `locale` | string | `'ja-JP'` | Language/locale code (e.g., 'en-US', 'ja-JP', 'zh-CN') |
 | `timezoneId` | string | `'Asia/Tokyo'` | Timezone identifier |
 | `geolocation` | object | Tokyo coords | Geographic coordinates for location-based searches |
-| `parserNum` | number | `3` | Number of parallel page parsers |
+| `parserNum` | number | `2` | Number of parallel page parsers |
+
+### Environment Variables
+
+You can also configure certain options via environment variables:
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `SEARCH_LOCALE` | Default language/locale for searches | `ja-JP` |
+| `DEEP_SEARCH_PARALLEL_NUM` | Number of parallel page parsers for deep search | `2` |
+| `DEEP_SEARCH_ENGINES` | Comma-separated list of default engines for deep search | `yahoojapan` |
+| `DEEP_SEARCH_MAX_RESULTS` | Default max results per engine for deep search | `3` |
 
 ## Troubleshooting
 

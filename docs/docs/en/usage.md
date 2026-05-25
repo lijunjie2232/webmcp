@@ -73,9 +73,9 @@ npx webmcp deep-search "technology trends" \
 
 **Options:**
 - `keyword` (required): The search term
-- `--engines <list>` (optional): Comma-separated list of engines. Default: google
+- `--engines <list>` (optional): Comma-separated list of engines. Default: yahoojapan
 - `--max-results <n>` (optional): Max results per engine. Default: 3
-- `--parsers <n>` (optional): Number of parallel parsers. Default: 3
+- `--parsers <n>` (optional): Number of parallel parsers. Default: 2
 - `--language <locale>` (optional): Language/locale override
 
 #### 4. engines - List Available Engines
@@ -210,19 +210,18 @@ Perform deep search by searching multiple engines and parsing result pages to ex
 
 **Parameters:**
 - `keyword` (required): The search keyword
-- `engines` (optional): Array of engine names (default: ['google'])
+- `engines` (optional): Array of engine names (default: ['yahoojapan'])
 - `maxResultsPerEngine` (optional): Max results per engine (default: 3)
-- `parserNum` (optional): Number of parallel parsers (default: 3)
+- `parserNum` (optional): Number of parallel parsers (default: 2)
 
 **Example:**
 ```javascript
-await server.handleToolCall('deep_search', { 
+await server.handleToolCall('deep_search', {
   keyword: 'climate change',
   engines: ['google', 'bing'],
   maxResultsPerEngine: 5,
-  parserNum: 3
-});
-```
+  parserNum: 2
+});```
 
 ### 4. get_available_engines
 

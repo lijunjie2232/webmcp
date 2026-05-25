@@ -72,7 +72,18 @@ const server = new SearchMCPServer({
 | `locale` | 文字列 | `'ja-JP'` | 言語/ロケールコード |
 | `timezoneId` | 文字列 | `'Asia/Tokyo'` | タイムゾーン識別子 |
 | `geolocation` | オブジェクト | 東京座標 | 地理座標 |
-| `parserNum` | 数値 | `3` | 並列パーサー数 |
+| `parserNum` | 数値 | `2` | 並列パーサー数 |
+
+### 環境変数
+
+以下のオプションは環境変数経由でも設定可能です：
+
+| 変数名 | 説明 | デフォルト値 |
+|----------|-------------|---------|
+| `SEARCH_LOCALE` | 検索のデフォルト言語/ロケール | `ja-JP` |
+| `DEEP_SEARCH_PARALLEL_NUM` | ディープサーチの並列ページパーサー数 | `2` |
+| `DEEP_SEARCH_ENGINES` | ディープサーチのデフォルトエンジンリスト | `yahoojapan` |
+| `DEEP_SEARCH_MAX_RESULTS` | ディープサーチの1エンジンあたりの最大取得件数 | `3` |
 
 ## トラブルシューティング
 

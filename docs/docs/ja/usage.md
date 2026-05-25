@@ -62,7 +62,7 @@ npx webmcp deep-search "気候変動"
 npx webmcp deep-search "再生可能エネルギー" \
   --engines google,bing \
   --max-results 5 \
-  --parsers 3
+  --parsers 2
 
 # 言語設定付き
 npx webmcp deep-search "技術トレンド" \
@@ -73,9 +73,9 @@ npx webmcp deep-search "技術トレンド" \
 
 **オプション:**
 - `keyword`（必須）: 検索語
-- `--engines <list>`（オプション）: カンマ区切りのエンジンリスト。デフォルト: google
+- `--engines <list>`（オプション）: カンマ区切りのエンジンリスト。デフォルト: yahoojapan
 - `--max-results <n>`（オプション）: エンジンあたりの最大結果数。デフォルト: 3
-- `--parsers <n>`（オプション）: 並列パーサー数。デフォルト: 3
+- `--parsers <n>`（オプション）: 並列パーサー数。デフォルト: 2
 - `--language <locale>`（オプション）: 言語/ロケールオーバーライド
 
 #### 4. engines - 利用可能なエンジン一覧
@@ -204,9 +204,9 @@ await server.handleToolCall('search_multiple', {
 
 **パラメーター:**
 - `keyword`（必須）: 検索キーワード
-- `engines`（オプション）: エンジン配列
+- `engines`（オプション）: エンジン配列 (デフォルト: ['yahoojapan'])
 - `maxResultsPerEngine`（オプション）: エンジンあたりの最大結果数
-- `parserNum`（オプション）: 並列パーサー数
+- `parserNum`（オプション）: 並列パーサー数 (デフォルト: 2)
 
 **例:**
 ```javascript
@@ -214,7 +214,7 @@ await server.handleToolCall('deep_search', {
   keyword: '気候変動',
   engines: ['google', 'bing'],
   maxResultsPerEngine: 5,
-  parserNum: 3
+  parserNum: 2
 });
 ```
 
