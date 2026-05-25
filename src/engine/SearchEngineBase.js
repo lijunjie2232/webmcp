@@ -30,7 +30,11 @@ class SearchEngineBase {
       await this.browserManager.navigateTo(searchUrl);
       
       // Wait for results to load (adjust selector based on search engine)
-      await this.waitForResults("networkidle");
+      try{
+        await this.waitForResults({ waitUntil: 'domcontentloaded', timeout: options.timeout || 10000 });
+      } catch (error) {
+        console.warn(`Could not find specific ${this.name} result selectors, proceeding anyway`);
+      }
       
       // Extract results using the specific implementation
       const results = await this.extractResults();
@@ -48,7 +52,8 @@ class SearchEngineBase {
   }
 
   // Common method to wait for search results to load
-  async waitForResults(timeout = 10000) {
+  async waitForResults(options = {}) {
+    const timeout = typeof options === 'number' ? options : (options.timeout || 10000);
     // This should be overridden by child classes with specific selectors
     await this.browserManager.waitForSelector('body', { timeout });
   }

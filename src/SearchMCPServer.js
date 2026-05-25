@@ -322,27 +322,20 @@ class SearchMCPServer {
     try {
       this.currentLanguage = language;
       
-      // Update the browser manager locale in both searchManager and deepSearch
-      let enginesUpdated = 0;
-      if (this.searchManager.searchEngines) {
-        for (const engine of Object.values(this.searchManager.searchEngines)) {
-          if (engine.browserManager) {
-            engine.browserManager.locale = language;
-            enginesUpdated++;
-          }
-        }
+      // Update options in searchManager
+      if (this.searchManager) {
+        this.searchManager.options = {
+          ...this.searchManager.options,
+          locale: language,
+          timezoneId: this.getTimezoneForLocale(language)
+        };
       }
-      console.log(`[MCP] Updated ${enginesUpdated} engines in searchManager`);
       
       if (this.deepSearch.browserManager) {
         this.deepSearch.browserManager.locale = language;
-        console.log(`[MCP] Updated deepSearch browser manager locale`);
+        this.deepSearch.browserManager.timezoneId = this.getTimezoneForLocale(language);
+        console.log(`[MCP] Updated deepSearch browser manager locale and timezone`);
       }
-      
-      // Recreate engines in deepSearch to apply new locale
-      const oldEngineCount = Object.keys(this.deepSearch.engines).length;
-      this.deepSearch.engines = {};
-      console.log(`[MCP] Cleared ${oldEngineCount} engines from deepSearch`);
       
       console.log(`[MCP] === SET LANGUAGE COMPLETED ===`);
       console.log(`[MCP] Language successfully changed to: ${language}`);

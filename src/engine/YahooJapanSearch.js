@@ -145,8 +145,9 @@ class YahooJapanSearch extends SearchEngineBase {
     return results;
   }
 
-  async waitForResults(timeout = 10000) {
+  async waitForResults(options = {}) {
     // Wait for Yahoo Japan search results to load
+    const timeout = typeof options === 'number' ? options : (options.timeout || 10000);
     try {
       await this.browserManager.waitForSelector('.sw-CardBase, .searchResult, #web', { timeout });
     } catch (error) {
