@@ -151,9 +151,9 @@ async function main() {
     console.log('');
     console.log('Options:');
     console.log('  --language <locale>  Set language/locale (e.g., en-US, ja-JP, zh-CN)');
-    console.log('  --engines <list>     Comma-separated list of engines (deep-search only)');
+    console.log('  --engines <list>     Comma-separated list of engines (deep-search only, default: yahoojapan)');
     console.log('  --max-results <n>    Max results per engine (deep-search only)');
-    console.log('  --parsers <n>        Number of parallel parsers (deep-search only)');
+    console.log('  --parsers <n>        Number of parallel parsers (deep-search only, default: 2)');
     console.log('');
     console.log('Examples:');
     console.log('  npx webmcp serve');
@@ -216,19 +216,19 @@ async function main() {
         // Parse options
         const engines = args.includes('--engines') 
           ? args[args.indexOf('--engines') + 1].split(',')
-          : ['google'];
+          : undefined;
         const maxResults = args.includes('--max-results')
           ? parseInt(args[args.indexOf('--max-results') + 1])
-          : 3;
+          : undefined;
         const parserNum = args.includes('--parsers')
           ? parseInt(args[args.indexOf('--parsers') + 1])
-          : 3;
+          : undefined;
         const dsLanguage = args.includes('--language')
           ? args[args.indexOf('--language') + 1]
           : null;
         
         console.log(`Performing deep search for "${dsKeyword}"...`);
-        console.log(`Engines: ${engines.join(', ')}, Max Results: ${maxResults}, Parsers: ${parserNum}`);
+        console.log(`Engines: ${engines ? engines.join(', ') : 'default'}, Max Results: ${maxResults || 'default'}${parserNum ? `, Parsers: ${parserNum}` : ''}`);
         if (dsLanguage) {
           console.log(`Language: ${dsLanguage}`);
         }
