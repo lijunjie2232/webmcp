@@ -38,8 +38,8 @@ async function testDeepSearch() {
   console.log('\n--- Test 3: Deep Search with Multiple Engines ---');
   try {
     const results = await server.handleToolCall('deep_search', { 
-      keyword: 'climate change',
-      engines: ['google', 'bing'],
+      keyword: '横浜市 婚姻届 必要書類',
+      engines: ['google', 'bing', 'yahoojapan'],
       maxResultsPerEngine: 3,
       parserNum: 2
     });
