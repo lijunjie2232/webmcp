@@ -12,27 +12,27 @@ class SearchMCPServer {
     this.tools = [
       {
         name: 'search',
-        description: 'Search for a keyword on a specified search engine',
+        description: '指定された検索エンジンを使用してウェブ検索を行います。一般的な事実、最新のニュース、広範な解説を収集するための主要なツールです。',
         inputSchema: {
           type: 'object',
           properties: {
             query: {
               type: 'string',
-              description: 'The search query/keyword'
+              description: '検索クエリ（例："相続手続き", "最新の判例", "ニュース"）'
             },
             keyword: {
               type: 'string',
-              description: 'The search keyword (alternative to query)'
+              description: '検索キーワード（queryと同じ）'
             },
             engine: {
               type: 'string',
-              description: 'The search engine to use (google, bing, duckduckgo, yahoojapan)',
+              description: '使用する検索エンジン (google, bing, duckduckgo, yahoojapan)',
               default: 'yahoojapan'
             },
             language: {
               type: 'string',
-              description: 'Optional language/locale override for this search (e.g., "en-US", "ja-JP")',
-	      default: 'ja-JP'
+              description: '検索時の言語/ロケール設定 (例: "ja-JP", "en-US")',
+              default: 'ja-JP'
             }
           },
           required: []
@@ -40,29 +40,29 @@ class SearchMCPServer {
       },
       {
         name: 'search_multiple',
-        description: 'Search for a keyword on multiple search engines',
+        description: '複数の検索エンジンを同時に使用してウェブ検索を行います。より幅広い視点や情報を網羅的に取得したい場合に使用します。',
         inputSchema: {
           type: 'object',
           properties: {
             query: {
               type: 'string',
-              description: 'The search query/keyword'
+              description: '検索クエリ'
             },
             keyword: {
               type: 'string',
-              description: 'The search keyword (alternative to query)'
+              description: '検索キーワード'
             },
             engines: {
               type: 'array',
               items: {
                 type: 'string'
               },
-              description: 'List of search engines to use (google, bing, duckduckgo, yahoojapan)',
+              description: '使用するエンジンのリスト (google, bing, duckduckgo, yahoojapan)',
               default: ['google', 'bing', 'duckduckgo', 'yahoojapan']
             },
             language: {
               type: 'string',
-              description: 'Optional language/locale override for this search (e.g., "en-US", "ja-JP")'
+              description: '言語/ロケール設定'
             }
           },
           required: []
@@ -70,36 +70,36 @@ class SearchMCPServer {
       },
       {
         name: 'deep_search',
-        description: 'Perform deep search by searching multiple engines and parsing result pages to extract full content',
+        description: '複数のエンジンで検索を行い、さらに検索結果の各ページの内容を詳細に解析して情報を抽出します。特定のトピックについて深く調査し、詳細な情報を収集する場合に非常に有効です。',
         inputSchema: {
           type: 'object',
           properties: {
             query: {
               type: 'string',
-              description: 'The search query/keyword'
+              description: '深い調査が必要なクエリ'
             },
             keyword: {
               type: 'string',
-              description: 'The search keyword (alternative to query)'
+              description: '検索キーワード'
             },
             engines: {
               type: 'array',
               items: {
                 type: 'string'
               },
-              description: 'List of search engines to use (google, bing, duckduckgo, yahoojapan)'
+              description: '使用するエンジンのリスト'
             },
             maxResultsPerEngine: {
               type: 'number',
-              description: 'Maximum number of results to fetch per engine'
+              description: '各エンジンから取得する最大結果数'
             },
             parserNum: {
               type: 'number',
-              description: 'Number of parallel page parsers to use'
+              description: '並列で解析するページ数'
             },
             language: {
               type: 'string',
-              description: 'Optional language/locale override for this search (e.g., "en-US", "ja-JP")'
+              description: '言語/ロケール設定'
             }
           },
           required: []
@@ -107,7 +107,7 @@ class SearchMCPServer {
       },
       {
         name: 'get_available_engines',
-        description: 'Get list of available search engines',
+        description: '利用可能な検索エンジンの一覧を取得します。',
         inputSchema: {
           type: 'object',
           properties: {}
@@ -115,13 +115,13 @@ class SearchMCPServer {
       },
       {
         name: 'set_language',
-        description: 'Set the language/locale for search results (affects all subsequent searches)',
+        description: '検索結果のデフォルト言語を設定します（以降のすべての検索に影響します）。',
         inputSchema: {
           type: 'object',
           properties: {
             language: {
               type: 'string',
-              description: 'Language/locale code (e.g., "en-US", "ja-JP", "zh-CN", "ko-KR")'
+              description: '言語コード (例: "ja-JP", "en-US")'
             }
           },
           required: ['language']
@@ -129,42 +129,42 @@ class SearchMCPServer {
       },
       {
         name: 'parse_url',
-        description: 'Parse a web page URL and extract its content (title, text content, etc.)',
+        description: '指定されたURLのウェブページを読み込み、内容（タイトル、本文など）を解析して抽出します。特定のウェブサイトの詳細情報を直接取得したい場合に使用します。',
         inputSchema: {
           type: 'object',
           properties: {
             url: {
               type: 'string',
-              description: 'The URL of the page to parse'
+              description: '解析するページのURL'
             },
             maxContentLength: {
               type: 'number',
-              description: 'Maximum length of extracted content',
+              description: '抽出する最大文字数',
               default: 50000
             },
             parseTimeout: {
               type: 'number',
-              description: 'Timeout for parsing in milliseconds',
+              description: '解析のタイムアウト（ミリ秒）',
               default: 60000
             },
             navigationTimeout: {
               type: 'number',
-              description: 'Timeout for page navigation in milliseconds',
+              description: 'ページ移動のタイムアウト（ミリ秒）',
               default: 30000
             },
             waitUntil: {
               type: 'string',
-              description: 'Navigation wait strategy (commit, domcontentloaded, load, networkidle)',
+              description: '待ち状態の戦略 (commit, domcontentloaded, load, networkidle)',
               default: 'domcontentloaded'
             },
             headless: {
               type: 'boolean',
-              description: 'Run browser in headless mode (true) or with visible window (false)',
+              description: 'ブラウザをヘッドレスモードで実行するかどうか',
               default: true
             },
             maxRetries: {
               type: 'number',
-              description: 'Maximum number of retry attempts if parsing fails',
+              description: '失敗時の最大リトライ回数',
               default: 1
             }
           },

@@ -85,7 +85,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       content: [
         {
           type: "text",
-          text: `Error: ${error.message}`
+          text: `エラー: ${error.message}`
         }
       ],
       isError: true
