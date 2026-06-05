@@ -1,4 +1,5 @@
-import { launch } from 'cloakbrowser';
+import { Camoufox } from 'camoufox-js';
+import { launch as launchCloakBrowser } from 'cloakbrowser';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
@@ -6,10 +7,13 @@ import fs from 'fs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Project root is 3 levels up from this file (third/webmcp/src/)
+// Project root is 1 level up from src/ (third/webmcp/)
 const PROJECT_ROOT = path.resolve(__dirname, '../');
 const BROWSER_DIR = path.join(PROJECT_ROOT, 'browser');
 const CLOAKBROWSER_PATH = path.join(BROWSER_DIR, 'cloakbrowser', 'chrome');
+
+const DEFAULT_ENGINE = 'camoufox';
+const SUPPORTED_ENGINES = ['camoufox', 'cloakbrowser'];
 
 class BrowserManager {
   static sharedBrowser = null;
@@ -17,18 +21,32 @@ class BrowserManager {
 
   constructor(options = {}) {
     this.browser = null;
+    this.context = null;
     this.page = null;
     // Default locale and timezone settings
     this.locale = options.locale || 'ja-JP';
     this.timezoneId = options.timezoneId || 'Asia/Tokyo';
     this.geolocation = options.geolocation || { latitude: 35.6895, longitude: 139.6917 };
     this.headless = options.headless !== undefined ? options.headless : true; // Default to headless mode
+    this.blockResources = options.blockResources !== undefined ? options.blockResources : true;
+    // Browser engine: options.browserEngine > BROWSER_ENGINE env > camoufox
+    this.engine = (options.browserEngine || process.env.BROWSER_ENGINE || DEFAULT_ENGINE).toLowerCase();
+    if (!SUPPORTED_ENGINES.includes(this.engine)) {
+      console.warn(`Unknown browser engine "${this.engine}", falling back to ${DEFAULT_ENGINE}`);
+      this.engine = DEFAULT_ENGINE;
+    }
   }
 
   async initialize() {
-    if (BrowserManager.sharedBrowser) {
+    if (BrowserManager.sharedBrowser && BrowserManager.sharedBrowser.isConnected()) {
       this.browser = BrowserManager.sharedBrowser;
       return this.browser;
+    }
+
+    // Clear stale reference if browser disconnected
+    if (BrowserManager.sharedBrowser && !BrowserManager.sharedBrowser.isConnected()) {
+      BrowserManager.sharedBrowser = null;
+      BrowserManager.launchPromise = null;
     }
 
     if (BrowserManager.launchPromise) {
@@ -37,73 +55,100 @@ class BrowserManager {
     }
 
     BrowserManager.launchPromise = (async () => {
-      console.log('Launching browser with cloakbrowser...');
+      console.error(`[BrowserManager] Launching browser with ${this.engine}...`);
       let browser;
-      
-      // Check if custom CloakBrowser binary exists
-      if (fs.existsSync(CLOAKBROWSER_PATH)) {
-        console.log(`Using custom CloakBrowser binary: ${CLOAKBROWSER_PATH}`);
-        browser = await launch({
-          executablePath: CLOAKBROWSER_PATH,
+
+      if (this.engine === 'cloakbrowser') {
+        const executablePath = fs.existsSync(CLOAKBROWSER_PATH) ? CLOAKBROWSER_PATH : undefined;
+        if (executablePath) {
+          console.error(`[BrowserManager] Using custom CloakBrowser binary: ${executablePath}`);
+        }
+        browser = await launchCloakBrowser({
+          ...(executablePath && { executablePath }),
           headless: this.headless
         });
       } else {
-        console.log('Custom binary not found, using default cloakbrowser...');
-        browser = await launch({
-          headless: this.headless
+        browser = await Camoufox({
+          headless: this.headless,
+          locale: this.locale
         });
       }
-      
-      console.log('Browser launched successfully');
+
+      browser.on('disconnected', () => {
+        if (BrowserManager.sharedBrowser === browser) {
+          BrowserManager.sharedBrowser = null;
+          BrowserManager.launchPromise = null;
+        }
+      });
+
+      console.error('[BrowserManager] Browser launched successfully');
       BrowserManager.sharedBrowser = browser;
       return browser;
-    })();
+    })().catch((error) => {
+      // Reset launchPromise so subsequent calls can retry launching
+      BrowserManager.launchPromise = null;
+      BrowserManager.sharedBrowser = null;
+      throw error;
+    });
 
     this.browser = await BrowserManager.launchPromise;
     return this.browser;
   }
 
   async createPage() {
-    if (!this.browser) {
+    if (!this.browser || !this.browser.isConnected()) {
       await this.initialize();
     }
-    
+
+    // Clean up any existing page/context on this instance before creating a new one
+    if (this.page || this.context) {
+      await this.close();
+      await this.initialize();
+    }
+
     // Create a new browser context with locale and timezone settings
-    const context = await this.browser.newContext({
+    this.context = await this.browser.newContext({
       locale: this.locale,
       timezoneId: this.timezoneId,
       ...(this.geolocation && { geolocation: this.geolocation }),
       permissions: this.geolocation ? ['geolocation'] : []
     });
-    
-    this.page = await context.newPage();
-    console.log(`New page created with locale: ${this.locale}, timezone: ${this.timezoneId}`);
-    
-    // Block unnecessary resources to accelerate page load
-    await this.page.route('**/*', (route) => {
-      const resourceType = route.request().resourceType();
-      // Block images, media, fonts, stylesheets, and other non-essential resources
-      const blockList = ['image', 'media', 'font', 'stylesheet', 'imageset', 'other'];
-      
-      if (blockList.includes(resourceType)) {
-        route.abort();
-      } else {
-        route.continue();
-      }
-    });
-    
+
+    this.page = await this.context.newPage();
+    console.error(`[BrowserManager] New page created with locale: ${this.locale}, timezone: ${this.timezoneId}`);
+
+    if (this.blockResources) {
+      // Block unnecessary resources to accelerate page load
+      await this.page.route('**/*', (route) => {
+        const resourceType = route.request().resourceType();
+        const blockList = ['image', 'media', 'font', 'stylesheet', 'imageset', 'other'];
+
+        if (blockList.includes(resourceType)) {
+          route.abort().catch(() => {});
+        } else {
+          route.continue().catch(() => {});
+        }
+      });
+    }
+
     return this.page;
   }
 
   async navigateTo(url, options = {}) {
-    if (!this.page) {
+    if (!this.page || this.page.isClosed()) {
       await this.createPage();
     }
-    
-    console.log(`Navigating to: ${url}`);
-    await this.page.goto(url, options);
-    console.log('Navigation completed');
-    
+
+    const navOptions = {
+      waitUntil: 'domcontentloaded',
+      timeout: 15000,
+      ...options
+    };
+
+    console.error(`[BrowserManager] Navigating to: ${url}`);
+    await this.page.goto(url, navOptions);
+    console.error('[BrowserManager] Navigation completed');
+
     return this.page;
   }
 
@@ -111,53 +156,67 @@ class BrowserManager {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
-    const content = await this.page.content();
-    return content;
+
+    return await this.page.content();
   }
 
   async getTextContent() {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
-    const textContent = await this.page.evaluate(() => document.body.innerText);
-    return textContent;
+
+    return await this.page.evaluate(() => document.body.innerText);
   }
 
   async getTitle() {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
-    const title = await this.page.title();
-    return title;
+
+    return await this.page.title();
   }
 
-  async takeScreenshot(path = 'screenshot.png') {
+  async takeScreenshot(screenshotPath = 'screenshot.png') {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
-    await this.page.screenshot({ path });
-    console.log(`Screenshot saved as ${path}`);
-    return path;
+
+    await this.page.screenshot({ path: screenshotPath });
+    console.error(`[BrowserManager] Screenshot saved as ${screenshotPath}`);
+    return screenshotPath;
   }
 
-  async evaluate(script) {
+  async evaluate(script, arg) {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
-    return await this.page.evaluate(script);
+
+    return arg !== undefined
+      ? await this.page.evaluate(script, arg)
+      : await this.page.evaluate(script);
   }
 
   async close() {
     if (this.page) {
-      await this.page.close();
+      try {
+        if (!this.page.isClosed()) {
+          await this.page.close();
+        }
+      } catch (e) {
+        // Ignore close errors
+      }
       this.page = null;
-      console.log('Page closed successfully');
     }
+
+    if (this.context) {
+      try {
+        await this.context.close();
+      } catch (e) {
+        // Ignore context close errors
+      }
+      this.context = null;
+    }
+
     // Don't close the shared browser here, as it might be used by other instances
     this.browser = null;
   }
@@ -165,11 +224,15 @@ class BrowserManager {
   // Static method to completely shutdown the browser
   static async closeBrowser() {
     if (BrowserManager.sharedBrowser) {
-      console.log('Closing shared browser...');
-      await BrowserManager.sharedBrowser.close();
+      console.error('[BrowserManager] Closing shared browser...');
+      try {
+        await BrowserManager.sharedBrowser.close();
+      } catch (e) {
+        // Ignore close errors
+      }
       BrowserManager.sharedBrowser = null;
       BrowserManager.launchPromise = null;
-      console.log('Shared browser closed');
+      console.error('[BrowserManager] Shared browser closed');
     }
   }
 
@@ -178,8 +241,9 @@ class BrowserManager {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
-    return await this.page.waitForSelector(selector, options);
+
+    const normalizedOptions = typeof options === 'number' ? { timeout: options } : options;
+    return await this.page.waitForSelector(selector, normalizedOptions);
   }
 
   // Method to click on elements
@@ -187,7 +251,7 @@ class BrowserManager {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
+
     await this.page.click(selector);
   }
 
@@ -196,7 +260,7 @@ class BrowserManager {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
+
     await this.page.fill(selector, value);
   }
 
@@ -205,7 +269,7 @@ class BrowserManager {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
+
     return await this.page.evaluate(() => {
       const links = Array.from(document.querySelectorAll('a'));
       return links.map(link => ({
@@ -221,16 +285,16 @@ class BrowserManager {
     if (!this.page) {
       throw new Error('No page available');
     }
-    
+
     return await this.page.evaluate(({ resultSel, titleSel, linkSel, snippetSel }) => {
       const results = [];
       const resultElements = document.querySelectorAll(resultSel);
-      
+
       resultElements.forEach(element => {
         const titleElement = element.querySelector(titleSel);
         const linkElement = element.querySelector(linkSel);
         const snippetElement = element.querySelector(snippetSel);
-        
+
         if (titleElement && linkElement) {
           results.push({
             title: titleElement.textContent.trim(),
@@ -239,7 +303,7 @@ class BrowserManager {
           });
         }
       });
-      
+
       return results;
     }, { resultSel: resultSelector, titleSel: titleSelector, linkSel: linkSelector, snippetSel: snippetSelector });
   }

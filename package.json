@@ -16,7 +16,8 @@
     "test:language-examples": "node tests/test-language-examples.js",
     "docs:build": "cd docs && mkdocs build",
     "docs:serve": "cd docs && mkdocs serve",
-    "binary:sync": "node scripts/binary-sync.js"
+    "binary:sync": "camoufox-js fetch",
+    "binary:sync:cloakbrowser": "node scripts/binary-sync.js"
   },
   "keywords": [
     "mcp",
@@ -32,6 +33,7 @@
   "license": "GPL-3.0",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "camoufox-js": "^0.13.0",
     "cloakbrowser": "^0.3.30",
     "node-fetch": "^3.3.2",
     "pdf-parse": "^2.4.5",
