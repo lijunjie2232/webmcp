@@ -1,7 +1,14 @@
-import BrowserManager from '../BrowserManager.js';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { PDFParse } = require('pdf-parse');
+
+const BLOCKED_EXTENSIONS = new Set([
+  '.gif', '.jpg', '.jpeg', '.png', '.svg', '.webp', '.bmp', '.ico',
+  '.woff', '.woff2', '.ttf', '.eot', '.otf',
+  '.mp4', '.webm', '.avi', '.mov', '.mp3', '.wav'
+]);
+
+const STYLESHEET_EXTENSIONS = new Set(['.css', '.scss', '.less']);
 
 class PageParser {
   constructor(browserManager, tag = 'page', options = {}) {
@@ -12,11 +19,12 @@ class PageParser {
 
     // Configuration options
     this.options = {
-      blockStylesheets: options.blockStylesheets || false, // Don't block stylesheets by default
+      blockStylesheets: options.blockStylesheets !== undefined ? options.blockStylesheets : true,
       maxContentLength: options.maxContentLength || 50000,
-      parseTimeout: options.parseTimeout || 60000,
-      maxRetries: options.maxRetries || 1,
-      headless: options.headless !== undefined ? options.headless : true, // Default to headless mode
+      navigationTimeout: options.navigationTimeout || 15000,
+      parseTimeout: options.parseTimeout || 15000,
+      maxRetries: options.maxRetries !== undefined ? options.maxRetries : 1,
+      headless: options.headless !== undefined ? options.headless : true,
       ...options
     };
   }
@@ -25,15 +33,17 @@ class PageParser {
    * Initialize a new page/tab for parsing
    */
   async initialize() {
-    console.log(`[${this.tag}] === PAGE PARSER INITIALIZE STARTED ===`);
-    
+    console.error(`[${this.tag}] Initializing page parser`);
+
     if (!this.browserManager) {
-      console.error(`[${this.tag}] Error: BrowserManager is required`);
       throw new Error('BrowserManager is required');
     }
 
+    if (!this.browserManager.browser || !this.browserManager.browser.isConnected()) {
+      await this.browserManager.initialize();
+    }
+
     // Create a new context and page
-    console.log(`[${this.tag}] Creating new browser context`);
     this.context = await this.browserManager.browser.newContext({
       locale: this.browserManager.locale || 'ja-JP',
       timezoneId: this.browserManager.timezoneId || 'Asia/Tokyo',
@@ -41,52 +51,44 @@ class PageParser {
       permissions: this.browserManager.geolocation ? ['geolocation'] : []
     });
 
-    console.log(`[${this.tag}] Creating new page`);
     this.page = await this.context.newPage();
 
     // Block unnecessary resources to accelerate page load
-    // Block: images (including gif), icons, fonts (woff2), CSS stylesheets, media, etc.
-    console.log(`[${this.tag}] Setting up resource blocking`);
+    const blockList = ['image', 'media', 'font', 'imageset', 'other'];
+    if (this.options.blockStylesheets) {
+      blockList.push('stylesheet');
+    }
+
     await this.page.route('**/*', (route) => {
       const resourceType = route.request().resourceType();
       const url = route.request().url();
 
-      // Resource types to block for faster parsing
-      const blockList = [
-        'image',      // All images (jpg, png, gif, svg, webp, ico, etc.)
-        'media',      // Video and audio files
-        'font',       // Font files (woff, woff2, ttf, etc.)
-        'imageset',   // Image sets
-        'stylesheet', // CSS stylesheets
-        'other'       // Other non-essential resources
-      ];
+      // Always allow PDF files
+      let pathname = '';
+      try {
+        pathname = new URL(url).pathname.toLowerCase();
+      } catch {
+        pathname = url.toLowerCase().split('?')[0];
+      }
 
-      // Additional check for specific file extensions (fallback)
-      const blockedExtensions = [
-        '.gif', '.jpg', '.jpeg', '.png', '.svg', '.webp', '.bmp', '.ico',
-        '.woff', '.woff2', '.ttf', '.eot', '.otf',
-        '.css', '.scss', '.less',
-        '.mp4', '.webm', '.avi', '.mov', '.mp3', '.wav'
-      ];
-
-      // Specifically allow PDF files even if they might match some criteria
-      if (url.toLowerCase().endsWith('.pdf')) {
-        route.continue();
+      if (pathname.endsWith('.pdf')) {
+        route.continue().catch(() => {});
         return;
       }
 
-      const shouldBlockByExtension = blockedExtensions.some(ext =>
-        url.toLowerCase().includes(ext)
-      );
+      const lastDot = pathname.lastIndexOf('.');
+      const ext = lastDot !== -1 ? pathname.slice(lastDot) : '';
+      const shouldBlockByExt =
+        BLOCKED_EXTENSIONS.has(ext) ||
+        (this.options.blockStylesheets && STYLESHEET_EXTENSIONS.has(ext));
 
-      if (blockList.includes(resourceType) || shouldBlockByExtension) {
-        route.abort();
+      if (blockList.includes(resourceType) || shouldBlockByExt) {
+        route.abort().catch(() => {});
       } else {
-        route.continue();
+        route.continue().catch(() => {});
       }
     });
 
-    console.log(`[${this.tag}] === PAGE PARSER INITIALIZE COMPLETED ===`);
     return this.page;
   }
 
@@ -97,312 +99,286 @@ class PageParser {
    * @returns {Object} - Object containing title, text content, and URL
    */
   async parse(url, options = {}) {
-    console.log(`[${this.tag}] === PARSE STARTED ===`);
-    console.log(`[${this.tag}] URL: ${url}`);
-    console.log(`[${this.tag}] Options:`, JSON.stringify(options, null, 2));
-    
+    console.error(`[${this.tag}] Parsing URL: ${url}`);
+
     const parseOptions = { ...this.options, ...options };
     const startTime = Date.now();
+    const maxRetries = parseOptions.maxRetries !== undefined ? parseOptions.maxRetries : 1;
 
-    // Implement retry logic
     let lastError;
-    for (let attempt = 1; attempt <= parseOptions.maxRetries + 1; attempt++) {
+    for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       try {
-        console.log(`[${this.tag}] Attempt ${attempt} of ${parseOptions.maxRetries + 1}`);
         const result = await this._doParse(url, parseOptions);
         const duration = Date.now() - startTime;
-        console.log(`[${this.tag}] === PARSE COMPLETED ===`);
-        console.log(`[${this.tag}] Duration: ${duration}ms`);
-        console.log(`[${this.tag}] Title: ${result.title}`);
-        console.log(`[${this.tag}] Content length: ${result.content?.length || 0} characters`);
+        console.error(`[${this.tag}] Parsed "${result.title}" (${result.content?.length || 0} chars) in ${duration}ms`);
         return result;
       } catch (error) {
         lastError = error;
-        if (attempt <= parseOptions.maxRetries) {
-          console.log(`[${this.tag}] Attempt ${attempt} failed, retrying in ${attempt}s... (${error.message})`);
+        if (attempt <= maxRetries) {
+          console.error(`[${this.tag}] Attempt ${attempt} failed, retrying in ${attempt}s... (${error.message})`);
           await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
         }
       }
     }
 
     const duration = Date.now() - startTime;
-    console.error(`[${this.tag}] === PARSE FAILED ===`);
-    console.error(`[${this.tag}] Duration: ${duration}ms`);
-    if (lastError) {
-      console.error(`[${this.tag}] Error:`, lastError.message);
-      console.error(`[${this.tag}] Stack trace:`, lastError.stack);
-      throw lastError;
-    } else {
-      const error = new Error('Parse failed without error details');
-      console.error(`[${this.tag}] Error: Parse failed without error details`);
-      throw error;
-    }
+    console.error(`[${this.tag}] Parse failed after ${duration}ms: ${lastError?.message}`);
+    throw lastError || new Error('Parse failed without error details');
   }
 
   /**
    * Internal parse implementation
    */
   async _doParse(url, options = {}) {
-    if (!this.page) {
+    if (!this.page || this.page.isClosed()) {
       await this.initialize();
     }
 
+    const navigationTimeout = options.navigationTimeout || this.options.navigationTimeout || 15000;
+    const waitStrategy = options.waitUntil || 'domcontentloaded';
+    const parseTimeout = options.parseTimeout || this.options.parseTimeout || 15000;
+    const maxLength = options.maxContentLength || this.options.maxContentLength || 50000;
+
+    let response;
+    let navigationError = null;
+    let isPdf = false;
+
     try {
-      console.log(`[${this.tag}] Parsing URL: ${url}`);
+      response = await this.page.goto(url, {
+        waitUntil: waitStrategy,
+        timeout: navigationTimeout
+      });
 
-      // Add event listeners for debugging
-      const startTime = Date.now();
-      if (options.debug) {
-        this.page.on('request', request => {
-          console.log(`[${this.tag}] Request: ${request.url()} (${request.resourceType()})`);
-        });
-
-        this.page.on('response', response => {
-          console.log(`[${this.tag}] Response: ${response.url()} - ${response.status()}`);
-        });
-
-        this.page.on('requestfailed', request => {
-          console.log(`[${this.tag}] Request failed: ${request.url()} - ${request.failure().errorText}`);
-        });
-      }
-
-      // Navigate to the URL with timeout
-      // Use 'domcontentloaded' as default - waits for DOM to be parsed
-      // For very slow pages, can override with 'commit' (faster) or 'load' (slower)
-      console.log(`[${this.tag}] Options:`, JSON.stringify(options, null, 2));
-      const navigationTimeout = options.navigationTimeout || 5000; // Default to 5 seconds
-      const waitStrategy = options.waitUntil || 'domcontentloaded';
-
-      console.log(`[${this.tag}] Navigating with strategy: ${waitStrategy}, timeout: ${navigationTimeout}ms`);
-
-      let response;
-      let navigationError = null;
-      let isPdf = false;
-      
-      try {
-        response = await this.page.goto(url, {
-          waitUntil: waitStrategy,
-          timeout: navigationTimeout
-        });
-
-        // Check if response is a PDF
-        if (response) {
-          const contentType = response.headers()['content-type'] || '';
-          const isPdfUrl = url.toLowerCase().split('?')[0].endsWith('.pdf');
-          if (contentType.toLowerCase().includes('application/pdf') || isPdfUrl) {
-            console.log(`[${this.tag}] Detected PDF content (Content-Type: ${contentType})`);
-            isPdf = true;
-          }
+      // Check if response is a PDF
+      if (response) {
+        const contentType = response.headers()['content-type'] || '';
+        const isPdfUrl = url.toLowerCase().split('?')[0].endsWith('.pdf');
+        if (contentType.toLowerCase().includes('application/pdf') || isPdfUrl) {
+          console.error(`[${this.tag}] Detected PDF content (Content-Type: ${contentType})`);
+          isPdf = true;
         }
-      } catch (navError) {
-        navigationError = navError;
-        console.warn(`[${this.tag}] Navigation error occurred: ${navError.message}`);
       }
+    } catch (navError) {
+      navigationError = navError;
+      console.warn(`[${this.tag}] Navigation warning: ${navError.message}`);
+    }
 
-      const loadTime = Date.now() - startTime;
-      console.log(`[${this.tag}] Navigation phase completed in ${loadTime}ms`);
+    // Handle PDF content specifically
+    if (isPdf && response && response.status() === 200) {
+      let parser = null;
+      try {
+        console.error(`[${this.tag}] Extracting text from PDF...`);
+        parser = new PDFParse({
+          url: url,
+          disableRange: true,
+          disableStream: true,
+          stopAtErrors: false
+        });
 
-      // Handle PDF content specifically
-      if (isPdf && response && response.status() === 200) {
-        let parser = null;
+        let pdfData;
+        const pdfTimeout = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error(`PDF extraction timeout after ${parseTimeout}ms`)), parseTimeout)
+        );
         try {
-          console.log(`[${this.tag}] Extracting text from PDF (URL-based)...`);
-          
-          // Try URL-based parsing first as it often bypasses browser-specific blocks
-          parser = new PDFParse({ 
-            url: url,
+          pdfData = await Promise.race([parser.getText(), pdfTimeout]);
+        } catch (urlError) {
+          console.warn(`[${this.tag}] URL-based PDF parsing failed: ${urlError.message}. Trying buffer fallback...`);
+          const buffer = await Promise.race([response.body(), pdfTimeout]);
+          const header = buffer.toString('utf8', 0, 5);
+          if (header !== '%PDF-') {
+            throw new Error(`Invalid PDF signature: ${header}`);
+          }
+          const fallbackParser = new PDFParse({
+            data: new Uint8Array(buffer),
             disableRange: true,
             disableStream: true,
             stopAtErrors: false
           });
-          
-          let pdfData;
           try {
-            pdfData = await parser.getText();
-          } catch (urlError) {
-            console.warn(`[${this.tag}] URL-based PDF parsing failed: ${urlError.message}. Trying buffer-based fallback...`);
-            
-            // Fallback to buffer-based parsing
-            const buffer = await response.body();
-            console.log(`[${this.tag}] PDF Buffer size: ${buffer.length} bytes`);
-            
-            // Check PDF header signature (%PDF-)
-            const header = buffer.toString('utf8', 0, 5);
-            if (header !== '%PDF-') {
-              throw new Error(`Invalid PDF signature: ${header}`);
-            }
+            pdfData = await Promise.race([fallbackParser.getText(), pdfTimeout]);
+          } finally {
+            await fallbackParser.destroy().catch(() => {});
+          }
+        }
 
-            const uint8Array = new Uint8Array(buffer);
-            const fallbackParser = new PDFParse({ 
-              data: uint8Array,
-              disableRange: true,
-              disableStream: true,
-              stopAtErrors: false
+        const textContent = (pdfData.text || '')
+          .split('\n')
+          .map(line => line.trim())
+          .filter(line => line.length > 0)
+          .join('\n');
+
+        const limitedContent = textContent.length > maxLength
+          ? textContent.substring(0, maxLength) + '...\n[Content truncated due to length]'
+          : textContent;
+
+        return {
+          title: decodeURIComponent(url.split('/').pop()?.split('?')[0] || 'PDF Document'),
+          content: limitedContent,
+          url: url,
+          tag: this.tag,
+          statusCode: response.status(),
+          isPdf: true
+        };
+      } catch (pdfError) {
+        console.error(`[${this.tag}] PDF extraction failed: ${pdfError.message}`);
+      } finally {
+        if (parser) {
+          try {
+            await parser.destroy();
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    }
+
+    // Check HTTP status
+    let statusCode = 0;
+    if (response) {
+      statusCode = response.status();
+      if (!response.ok()) {
+        throw new Error(`HTTP ${response.status()}: ${response.statusText()}`);
+      }
+    }
+
+    // Extract title (bounded so a wedged page cannot hang for Playwright's 30s default)
+    let title = '';
+    try {
+      title = await Promise.race([
+        this.page.title(),
+        new Promise((resolve) => setTimeout(() => resolve(''), Math.min(parseTimeout, 2000)))
+      ]);
+    } catch (e) {
+      console.warn(`[${this.tag}] Could not extract title: ${e.message}`);
+    }
+
+    // Wait briefly for client-rendered SPA pages (e.g., React/Vue) if body is initially empty
+    try {
+      const spaWaitMs = Math.min(parseTimeout, 2500);
+      const initialLen = await Promise.race([
+        this.page.evaluate(() => (document.body?.textContent || '').trim().length),
+        new Promise(resolve => setTimeout(() => resolve(100), 1500))
+      ]);
+      if (initialLen < 100) {
+        await this.page.waitForFunction(
+          () => (document.body?.textContent || '').trim().length >= 100,
+          { timeout: spaWaitMs }
+        ).catch(() => {});
+      }
+    } catch {
+      // Proceed with whatever content is available
+    }
+
+    // Extract cleaned text content optimized for LLM with timeout
+    let textContent = '';
+    try {
+      textContent = await Promise.race([
+        this.page.evaluate(() => {
+          // Clone body or operate carefully so we remove noise elements cleanly
+          const noiseSelectors = [
+            'script', 'style', 'noscript', 'svg', 'img', 'iframe', 'canvas', 'video', 'audio',
+            'nav', 'header', 'footer', 'aside',
+            '[role="navigation"]', '[role="banner"]', '[role="contentinfo"]', '[role="complementary"]',
+            '.advertisement', '.ad', '.ads', '.cookie-banner', '.cookie-notice', '.share-buttons', '.breadcrumb'
+          ].join(', ');
+
+          document.querySelectorAll(noiseSelectors).forEach(el => el.remove());
+
+          // Prefer main content containers that actually have substantial text (>= 200 chars)
+          const selectors = [
+            'main', 'article', '[role="main"]',
+            '#main-content', '.main-content',
+            '#entry-content', '.entry-content',
+            '#post-content', '.post-content',
+            '#content', '.content',
+            '.article', '.post', 'section.content', 'div.content-area'
+          ];
+
+          let mainContent = null;
+          for (const selector of selectors) {
+            const candidate = document.querySelector(selector);
+            if (candidate && (candidate.innerText || '').trim().length >= 200) {
+              mainContent = candidate;
+              break;
+            }
+          }
+
+          if (!mainContent) {
+            mainContent = document.body;
+          }
+
+          // Preserve meaningful http(s) hyperlinks inline as Markdown [text](url)
+          // so LLMs can follow deeper references inside the page.
+          if (mainContent) {
+            const pageBase = (location.href || '').split('#')[0];
+            mainContent.querySelectorAll('a[href]').forEach((a) => {
+              const rawHref = (a.getAttribute('href') || '').trim();
+              if (!rawHref || rawHref.startsWith('#') || /^(javascript|mailto|tel):/i.test(rawHref)) {
+                return;
+              }
+              let absUrl = '';
+              try {
+                absUrl = new URL(rawHref, location.href).href;
+              } catch {
+                absUrl = a.href || '';
+              }
+              if (!/^https?:\/\//i.test(absUrl)) return;
+              if (absUrl.split('#')[0] === pageBase && absUrl.includes('#')) return;
+
+              const label = (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim();
+              if (!label || label.includes(absUrl)) return;
+              a.textContent = `[${label}](${absUrl})`;
             });
-            pdfData = await fallbackParser.getText();
-            await fallbackParser.destroy();
           }
-          
-          const textContent = (pdfData.text || '')
+
+          const rawText = mainContent ? mainContent.innerText : '';
+
+          // Clean up lines while preserving full paragraphs (do NOT drop long paragraphs!)
+          return rawText
             .split('\n')
-            .map(line => line.trim())
+            .map(line => line.replace(/\s+/g, ' ').trim())
             .filter(line => line.length > 0)
+            .filter((line, index, arr) => index === 0 || line !== arr[index - 1])
             .join('\n');
-            
-          const maxLength = options.maxContentLength;
-          const limitedContent = textContent.length > maxLength
-            ? textContent.substring(0, maxLength) + '...\n[Content truncated due to length]'
-            : textContent;
-
-          return {
-            title: url.split('/').pop() || 'PDF Document',
-            content: limitedContent,
-            url: url,
-            tag: this.tag,
-            statusCode: response.status(),
-            isPdf: true
-          };
-        } catch (pdfError) {
-          console.error(`[${this.tag}] PDF extraction failed: ${pdfError.message}`);
-          // Fall through to normal extraction if PDF parsing fails
-        } finally {
-          if (parser) {
-            try {
-              await parser.destroy();
-            } catch (e) {
-              console.warn(`[${this.tag}] Error destroying PDF parser: ${e.message}`);
-            }
-          }
-        }
-      }
-
-      // Check if we have a response (may be null if navigation completely failed)
-      let statusCode = 0;
-      if (response) {
-        statusCode = response.status();
-        // Check HTTP status
-        if (!response.ok()) {
-          throw new Error(`HTTP ${response.status()}: ${response.statusText()}`);
-        }
-      } else if (navigationError) {
-        // If navigation failed completely, try to get current URL and status
-        console.warn(`[${this.tag}] No response object available, extracting from current page state`);
-        try {
-          const pageInfo = await this.page.evaluate(() => {
-            return {
-              url: window.location.href,
-              title: document.title,
-              hasContent: document.body && document.body.innerHTML.length > 0
-            };
-          });
-          console.log(`[${this.tag}] Current page state:`, pageInfo);
-        } catch (e) {
-          console.warn(`[${this.tag}] Could not extract page state: ${e.message}`);
-        }
-      }
-
-      // Extract title (may fail if page didn't load at all)
-      let title = '';
-      try {
-        title = await this.page.title();
-      } catch (e) {
-        console.warn(`[${this.tag}] Could not extract title: ${e.message}`);
-      }
-
-      // Extract cleaned text content optimized for LLM with overall timeout
-      const parseTimeout = options.parseTimeout || 7000; // Default to 7 seconds
-      let textContent = '';
-      
+        }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error(`Content extraction timeout after ${parseTimeout}ms`)), parseTimeout)
+        )
+      ]);
+    } catch (extractError) {
+      console.warn(`[${this.tag}] Content extraction warning: ${extractError.message}`);
       try {
         textContent = await Promise.race([
-          this.page.evaluate(() => {
-            // Remove script, style, nav, header, footer elements
-            const elementsToRemove = document.querySelectorAll('script, style, nav, header, footer, noscript, g, path, svg, img');
-            elementsToRemove.forEach(el => el.remove());
-
-            // Get main content area if available - expanded selector list
-            const selectors = [
-              'main', 'article', '.content', '#content', '.post', '.article',
-              '.main-content', '#main-content', '.entry-content', '#entry-content',
-              '[role="main"]', '.post-content', '#post-content',
-              'section.content', 'div.content-area'
-            ];
-
-            let mainContent = null;
-            for (const selector of selectors) {
-              mainContent = document.querySelector(selector);
-              if (mainContent) break;
-            }
-
-            // If no main content area found, use body
-            if (!mainContent) {
-              mainContent = document.body;
-            }
-
-            // Extract text with better formatting
-            const text = mainContent.innerText;
-
-            // Clean up the text
-            return text
-              .split('\n')
-              .map(line => line.trim())
-              .filter(line => line.length > 0 && line.length < 200) // Filter empty and very long lines
-              .filter((line, index, arr) => index === 0 || line !== arr[index - 1]) // Remove consecutive duplicates
-              .join('\n');
-          }),
+          this.page.evaluate(() => (document.body ? (document.body.textContent || '') : '')),
           new Promise((_, reject) =>
-            setTimeout(() => reject(new Error(`Content extraction timeout after ${parseTimeout}ms`)), parseTimeout)
+            setTimeout(() => reject(new Error('Fallback content extraction timeout')), 3000)
           )
         ]);
-      } catch (extractError) {
-        console.warn(`[${this.tag}] Content extraction failed: ${extractError.message}`);
-        // If content extraction fails, try to get raw body text
-        try {
-          textContent = await this.page.evaluate(() => {
-            return document.body ? document.body.innerText : '';
-          });
-        } catch (e) {
-          console.warn(`[${this.tag}] Fallback content extraction also failed: ${e.message}`);
-        }
+      } catch (e) {
+        console.warn(`[${this.tag}] Fallback content extraction also failed: ${e.message}`);
       }
-
-      // Apply content length limit
-      const maxLength = options.maxContentLength;
-      const limitedContent = textContent.length > maxLength
-        ? textContent.substring(0, maxLength) + '...\n[Content truncated due to length]'
-        : textContent;
-
-      console.log(`[${this.tag}] Successfully extracted content: ${title || 'No title'} (${limitedContent.length} chars)`);
-
-      // If there was a navigation error but we got some content, return it with a warning
-      if (navigationError && limitedContent.length > 0) {
-        console.warn(`[${this.tag}] Returning partial content due to navigation timeout/error`);
-      }
-
-      // If we have no content at all and navigation failed, throw the original error
-      if (!limitedContent && navigationError) {
-        console.error(`[${this.tag}] No content could be extracted, throwing navigation error`);
-        throw navigationError;
-      }
-
-      return {
-        title: title,
-        content: limitedContent,
-        url: url,
-        tag: this.tag,
-        statusCode: statusCode,
-        navigationError: navigationError ? navigationError.message : null
-      };
-    } catch (error) {
-      console.error(`[${this.tag}] Error parsing URL ${url}:`, error.message);
-      throw error;
     }
+
+    const limitedContent = textContent.length > maxLength
+      ? textContent.substring(0, maxLength) + '...\n[Content truncated due to length]'
+      : textContent;
+
+    if (!limitedContent && navigationError) {
+      throw navigationError;
+    }
+
+    return {
+      title: title,
+      content: limitedContent,
+      url: url,
+      tag: this.tag,
+      statusCode: statusCode,
+      navigationError: navigationError ? navigationError.message : null
+    };
   }
 
   /**
    * Parse multiple URLs sequentially using the same page
-   * @param {Array<string>} urls - Array of URLs to parse
-   * @returns {Array<Object>} - Array of parse results
    */
   async parseMultiple(urls, options = {}) {
     if (!this.page) {
@@ -429,27 +405,22 @@ class PageParser {
    * Destroy the page and clean up resources
    */
   async destroy() {
-    console.log(`[${this.tag}] === PAGE PARSER DESTROY STARTED ===`);
-    
+    const closeWithTimeout = (promise, ms = 2000) =>
+      Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]).catch(() => {});
+
     if (this.page) {
-      console.log(`[${this.tag}] Closing page`);
-      await this.page.close();
+      const page = this.page;
       this.page = null;
-      console.log(`[${this.tag}] Page closed successfully`);
-    } else {
-      console.log(`[${this.tag}] No page to close`);
+      if (!page.isClosed()) {
+        await closeWithTimeout(page.close());
+      }
     }
 
     if (this.context) {
-      console.log(`[${this.tag}] Closing context`);
-      await this.context.close();
+      const context = this.context;
       this.context = null;
-      console.log(`[${this.tag}] Context closed successfully`);
-    } else {
-      console.log(`[${this.tag}] No context to close`);
+      await closeWithTimeout(context.close());
     }
-    
-    console.log(`[${this.tag}] === PAGE PARSER DESTROY COMPLETED ===`);
   }
 }
 

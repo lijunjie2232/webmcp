@@ -6,152 +6,123 @@ class YahooJapanSearch extends SearchEngineBase {
   }
 
   async search(keyword, options = {}) {
-    console.log(`Searching Yahoo Japan for: ${keyword}`);
+    console.error(`[YahooJapan] Searching for: ${keyword}`);
     return await this.performSearch(keyword, options);
   }
 
-  async extractResults() {
-    // Yahoo Japan-specific result extraction - standardized format
-    const results = await this.browserManager.evaluate(() => {
+  async extractResults(maxResults = 10) {
+    const results = await this.browserManager.evaluate((limit) => {
       const extractedResults = [];
       const seenUrls = new Set();
-      
-      // Strategy 1: Look for links in the main result area
-      const webResults = document.querySelector('#web');
-      if (webResults) {
-        const links = Array.from(webResults.querySelectorAll('a[href]'));
-        
-        links.forEach(link => {
-          const href = link.href;
-          // Get clean title text - try to get just the text node, not nested elements
-          let title = '';
-          if (link.childNodes.length > 0 && link.childNodes[0].nodeType === Node.TEXT_NODE) {
-            title = link.childNodes[0].textContent.trim();
-          } else {
-            title = link.textContent.trim();
-          }
-          
-          // Filter out Yahoo internal links, navigation, and invalid entries
-          const isYahooLink = href.includes('yahoo.co.jp') || 
-                             href.includes('javascript:') ||
-                             href.includes('search.yahoo');
-          
-          if (href && !isYahooLink && title.length > 8 && title.length < 250 && !seenUrls.has(href)) {
-            seenUrls.add(href);
-            
-            // Try to find snippet - look in parent container
-            let snippet = '';
-            const resultContainer = link.closest('.sw-CardBase, .searchResult, li, div[data-yjcontainer]');
-            
-            if (resultContainer) {
-              // Look for snippet in common locations
-              const snippetCandidates = [
-                resultContainer.querySelector('.fs-small'),
-                resultContainer.querySelector('.fc-falcon'),
-                resultContainer.querySelector('.snippet'),
-                resultContainer.querySelector('p'),
-                resultContainer.querySelector('.description')
-              ];
-              
-              for (const candidate of snippetCandidates) {
-                if (candidate) {
-                  const text = candidate.textContent.trim();
-                  if (text.length > 20 && text.length < 500 && !text.includes(title)) {
-                    snippet = text.substring(0, 300);
-                    break;
-                  }
-                }
-              }
-              
-              // If still no snippet, try getting text from container excluding the link
-              if (!snippet) {
-                const containerText = resultContainer.textContent.trim();
-                if (containerText.length > title.length + 40 && containerText.length < 600) {
-                  // Remove the title from the text to get the snippet
-                  snippet = containerText.replace(title, '').trim().substring(0, 300);
-                }
-              }
+
+      const isInternalYahooUrl = (href) => {
+        if (!href) return true;
+        return (
+          href.startsWith('javascript:') ||
+          href.includes('search.yahoo.co.jp') ||
+          href.includes('auctions.yahoo.co.jp') ||
+          href.includes('shopping.yahoo.co.jp') ||
+          href.includes('rdsig.yahoo.co.jp') ||
+          href.includes('yahoo.co.jp/search')
+        );
+      };
+
+      // Strategy 1: Target organic result cards (.sw-Card.Algo or .sw-CardBase with .sw-Card__title)
+      const algoCards = Array.from(document.querySelectorAll('.sw-Card.Algo, .sw-CardBase'));
+
+      for (const card of algoCards) {
+        const link = card.querySelector('.sw-Card__title a[href], a.sw-Card__titleInner[href]');
+        if (!link) continue;
+
+        const href = link.href;
+        if (isInternalYahooUrl(href) || seenUrls.has(href)) continue;
+
+        // Extract clean title from h3 / .sw-Card__titleMain instead of link.textContent (which includes breadcrumbs)
+        const h3 = card.querySelector('.sw-Card__title h3, h3.sw-Card__titleMain, h3');
+        let title = h3 ? h3.textContent.trim() : '';
+        if (!title) {
+          title = link.textContent.trim().split('\n')[0].trim();
+        }
+        if (!title || title.length < 2) continue;
+
+        seenUrls.add(href);
+
+        // Extract clean snippet from .sw-Card__summary
+        let snippet = '';
+        const snippetSelectors = [
+          '.sw-Card__summary',
+          '.sw-Card__section--summary',
+          '.fs-small',
+          '.fc-falcon',
+          '.snippet',
+          'p'
+        ];
+        for (const sel of snippetSelectors) {
+          const el = card.querySelector(sel);
+          if (el) {
+            const text = el.textContent.replace(/\s+/g, ' ').trim();
+            if (text.length > 15 && text !== title) {
+              snippet = text.substring(0, 350);
+              break;
             }
-            
-            extractedResults.push({
-              title: title.substring(0, 200),
-              url: href,
-              snippet: snippet
-            });
           }
+        }
+
+        extractedResults.push({
+          title: title.substring(0, 200),
+          url: href,
+          snippet
         });
+
+        if (extractedResults.length >= limit) break;
       }
-      
-      // Strategy 2: Fallback - search entire page if #web not found or no results
+
+      // Strategy 2: Fallback if Yahoo Japan changes card markup
       if (extractedResults.length === 0) {
-        const allLinks = Array.from(document.querySelectorAll('a[href]'));
-        
-        allLinks.forEach(link => {
+        const container = document.querySelector('#web') || document.body;
+        const links = Array.from(container.querySelectorAll('a[href]'));
+
+        for (const link of links) {
           const href = link.href;
-          let title = '';
-          if (link.childNodes.length > 0 && link.childNodes[0].nodeType === Node.TEXT_NODE) {
-            title = link.childNodes[0].textContent.trim();
-          } else {
-            title = link.textContent.trim();
-          }
-          
-          // Filter for likely search results
-          const isInternalLink = href.includes('yahoo.co.jp') || 
-                                href.includes('javascript:') ||
-                                href.includes('search.yahoo');
-          
-          if (href && 
-              !isInternalLink && 
-              title.length > 10 && 
-              title.length < 200 &&
-              !seenUrls.has(href)) {
-            
-            seenUrls.add(href);
-            
-            // Try to find snippet near the link
-            let snippet = '';
-            let parent = link.parentElement;
-            
-            for (let i = 0; i < 5 && parent; i++) {
-              const parentText = parent.textContent.trim();
-              if (parentText.length > title.length + 40 && parentText.length < 700) {
-                // Extract text that's not part of the title
-                const lines = parentText.split('\n').filter(line => line.trim().length > 15);
-                if (lines.length > 1) {
-                  const titleIndex = lines.findIndex(line => line.includes(title));
-                  if (titleIndex >= 0 && titleIndex < lines.length - 1) {
-                    snippet = lines.slice(titleIndex + 1).join(' ').substring(0, 300);
-                  } else {
-                    snippet = lines.slice(1).join(' ').substring(0, 300);
-                  }
-                  break;
-                }
-              }
-              parent = parent.parentElement;
+          if (isInternalYahooUrl(href) || href.includes('yahoo.co.jp') || seenUrls.has(href)) continue;
+
+          const h3 = link.querySelector('h3');
+          const title = (h3 ? h3.textContent : link.textContent).replace(/\s+/g, ' ').trim();
+          if (title.length < 8 || title.length > 250) continue;
+
+          seenUrls.add(href);
+
+          let snippet = '';
+          const parent = link.closest('li, div[data-yjcontainer], .searchResult, section');
+          if (parent) {
+            const p = parent.querySelector('p');
+            if (p) {
+              snippet = p.textContent.replace(/\s+/g, ' ').trim().substring(0, 350);
             }
-            
-            extractedResults.push({
-              title: title.substring(0, 200),
-              url: href,
-              snippet: snippet
-            });
           }
-        });
+
+          extractedResults.push({
+            title: title.substring(0, 200),
+            url: href,
+            snippet
+          });
+
+          if (extractedResults.length >= limit) break;
+        }
       }
-      
-      return extractedResults.slice(0, 10); // Return first 10 results
-    });
-    
+
+      return extractedResults;
+    }, maxResults);
+
     return results;
   }
 
   async waitForResults(options = {}) {
-    // Wait for Yahoo Japan search results to load
-    const timeout = typeof options === 'number' ? options : (options.timeout || 10000);
+    const timeout = this.resolveTimeout(options, 10000);
     try {
-      await this.browserManager.waitForSelector('.sw-CardBase, .searchResult, #web', { timeout });
+      await this.browserManager.waitForSelector('.sw-Card.Algo, .sw-CardBase, .searchResult, #web', { state: 'attached', timeout });
     } catch (error) {
-      console.warn('Could not find specific Yahoo Japan result selectors, proceeding anyway');
+      console.warn('[YahooJapan] Could not find specific result selectors, proceeding anyway');
     }
   }
 }

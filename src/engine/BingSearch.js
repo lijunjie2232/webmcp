@@ -5,164 +5,166 @@ class BingSearch extends SearchEngineBase {
     super('Bing', 'https://www.bing.com/search?q=', options);
   }
 
+  buildSearchUrl(keyword, options = {}) {
+    const { lang, region } = this.getLanguageRegion();
+    const params = new URLSearchParams({
+      q: keyword,
+      setlang: lang,
+      cc: region
+    });
+    if (options.maxResults && options.maxResults > 10) {
+      params.set('count', String(Math.min(options.maxResults, 30)));
+    }
+    return `https://www.bing.com/search?${params.toString()}`;
+  }
+
   async search(keyword, options = {}) {
-    console.log(`Searching Bing for: ${keyword}`);
+    console.error(`[Bing] Searching for: ${keyword}`);
     return await this.performSearch(keyword, options);
   }
 
-  async extractResults() {
-    // Bing-specific result extraction - standardized format
-    const rawResults = await this.browserManager.evaluate(() => {
+  async extractResults(maxResults = 10) {
+    const rawResults = await this.browserManager.evaluate((limit) => {
       const extractedResults = [];
       const seenUrls = new Set();
-      
-      // Look for h2 elements which typically contain result titles in Bing
-      const titleElements = document.querySelectorAll('h2');
-      
-      titleElements.forEach(h2 => {
-        const linkElement = h2.querySelector('a[href]');
-        
-        if (linkElement) {
+
+      // Strategy 1: Standard organic results inside li.b_algo
+      const algoItems = Array.from(document.querySelectorAll('li.b_algo'));
+
+      for (const li of algoItems) {
+        const linkElement = li.querySelector('h2 a[href]');
+        if (!linkElement) continue;
+
+        const href = linkElement.href;
+        const title = linkElement.textContent.trim();
+        if (!href || !title || seenUrls.has(href)) continue;
+
+        seenUrls.add(href);
+
+        // Extract clean snippet from Bing's caption/snippet elements
+        let snippet = '';
+        const snippetSelectors = [
+          '.b_caption p',
+          '.b_lineclamp2',
+          '.b_lineclamp3',
+          '.b_lineclamp4',
+          '.b_algoSlug',
+          'p'
+        ];
+        for (const sel of snippetSelectors) {
+          const el = li.querySelector(sel);
+          if (el) {
+            const text = el.textContent.replace(/\s+/g, ' ').trim();
+            if (text.length > 15 && text !== title) {
+              snippet = text.substring(0, 350);
+              break;
+            }
+          }
+        }
+
+        extractedResults.push({
+          title: title.substring(0, 200),
+          url: href,
+          snippet
+        });
+
+        if (extractedResults.length >= limit * 2) break;
+      }
+
+      // Strategy 2: Fallback to general h2 a if li.b_algo not present
+      if (extractedResults.length === 0) {
+        const titleElements = document.querySelectorAll('#b_results h2 a[href], h2 a[href]');
+        for (const linkElement of titleElements) {
           const href = linkElement.href;
           const title = linkElement.textContent.trim();
-          
-          // Filter out Bing navigation links (but allow search result redirects)
-          // Bing uses /ck/a?! and /aclick for search result redirects
-          const isSearchResult = href.includes('/ck/a?!') || href.includes('/aclick?');
+
+          const isSearchResult = href.includes('/ck/a?') || href.includes('/aclick?');
           const isBingNav = href.includes('bing.com') && !isSearchResult;
-          
-          // Skip if it's a Bing navigation link or doesn't meet criteria
-          if (!href || isBingNav || title.length <= 5 || seenUrls.has(href)) {
-            return;
-          }
-          
+          if (!href || isBingNav || title.length <= 5 || seenUrls.has(href)) continue;
+
           seenUrls.add(href);
-          
-          // Find snippet - look for text in parent or sibling elements
+
           let snippet = '';
-          let parent = h2.parentElement;
-          
-          // Search up to 4 levels up for snippet text
-          for (let i = 0; i < 4 && parent; i++) {
-            const parentText = parent.textContent.trim();
-            // Look for text that's longer than just the title
-            if (parentText.length > title.length + 30 && parentText.length < 600) {
-              // Extract text that's not part of the title
-              const lines = parentText.split('\n').filter(line => line.trim().length > 10);
-              if (lines.length > 1) {
-                // Get lines after the title line
-                const titleIndex = lines.findIndex(line => line.includes(title));
-                if (titleIndex >= 0 && titleIndex < lines.length - 1) {
-                  snippet = lines.slice(titleIndex + 1).join(' ').substring(0, 300);
-                } else {
-                  snippet = lines.slice(1).join(' ').substring(0, 300);
-                }
-                break;
-              }
-            }
-            parent = parent.parentElement;
-          }
-          
-          // If still no snippet, try looking for adjacent paragraph or div
-          if (!snippet) {
-            const nextSibling = h2.nextElementSibling;
-            if (nextSibling && (nextSibling.tagName === 'P' || nextSibling.tagName === 'DIV')) {
-              const siblingText = nextSibling.textContent.trim();
-              if (siblingText.length > 20 && siblingText.length < 400) {
-                snippet = siblingText.substring(0, 300);
-              }
+          const container = linkElement.closest('li, div');
+          if (container) {
+            const p = container.querySelector('p');
+            if (p) {
+              snippet = p.textContent.replace(/\s+/g, ' ').trim().substring(0, 350);
             }
           }
-          
+
           extractedResults.push({
             title: title.substring(0, 200),
-            url: href,  // Return raw URL, will be decoded in Node.js context
-            snippet: snippet
+            url: href,
+            snippet
           });
+
+          if (extractedResults.length >= limit * 2) break;
         }
-      });
-      
-      return extractedResults.slice(0, 10); // Return first 10 results
-    });
-    
-    // Decode Bing tracking URLs in Node.js context and filter results
+      }
+
+      return extractedResults;
+    }, maxResults);
+
+    // Decode Bing tracking URLs in Node.js context and filter ads & internal links
     const decodedResults = rawResults
+      .filter(result => !result.url.includes('/aclick?'))
       .map(result => {
         let finalUrl = result.url;
-        
-        // Bing uses /ck/a?! format with base64-encoded URL in 'u' parameter
-        if (result.url.includes('/ck/a?!') || result.url.includes('/ck/a?')) {
+
+        if (result.url.includes('/ck/a?')) {
           try {
             const urlObj = new URL(result.url);
             const encodedUrl = urlObj.searchParams.get('u');
-            
+
             if (encodedUrl) {
-              // Remove the 'a1' prefix that Bing adds before base64 encoding
+              // Bing prefixes base64url-encoded URLs with 'a1'
               const cleanEncoded = encodedUrl.replace(/^a1/, '');
-              // Decode base64 to get actual URL
-              const decodedUrl = Buffer.from(cleanEncoded, 'base64').toString('utf-8');
-              
+              const decodedUrl = Buffer.from(cleanEncoded, 'base64url').toString('utf-8');
+
               if (decodedUrl && decodedUrl.startsWith('http')) {
                 finalUrl = decodedUrl;
               } else if (decodedUrl && decodedUrl.startsWith('/')) {
-                // Convert relative URLs to absolute (Bing internal links)
                 finalUrl = new URL(decodedUrl, 'https://www.bing.com').toString();
               }
             }
           } catch (error) {
-            console.warn(`Failed to decode Bing URL: ${error.message}`);
+            console.warn(`[Bing] Failed to decode URL: ${error.message}`);
           }
         }
-        // Also handle /aclick? ad tracking URLs
-        else if (result.url.includes('/aclick?')) {
-          try {
-            const urlObj = new URL(result.url);
-            const encodedUrl = urlObj.searchParams.get('u');
-            
-            if (encodedUrl) {
-              // Decode URL-encoded string
-              const decodedUrl = decodeURIComponent(encodedUrl);
-              
-              if (decodedUrl && decodedUrl.startsWith('http')) {
-                finalUrl = decodedUrl;
-              }
-            }
-          } catch (error) {
-            console.warn(`Failed to decode Bing ad URL: ${error.message}`);
-          }
-        }
-        
+
+        const snippet = (result.snippet || '')
+          .replace(/(?:…|\.\.\.)?詳細を表示$/u, '')
+          .replace(/…詳細$/u, '')
+          .trim();
+
         return {
           ...result,
-          url: finalUrl
+          url: finalUrl,
+          snippet
         };
       })
-      // Filter out Bing internal pages (shopping, videos, etc.) - keep only external content
       .filter(result => {
         const url = result.url;
-        // Exclude Bing internal pages for shopping, videos, images, news
-        // These are special Bing features, not regular search results
-        const isBingInternal = url.includes('bing.com') && 
-                               (url.includes('/shop') || 
-                                url.includes('/videos/search') || 
-                                url.includes('/images/search') || 
-                                url.includes('/news/search'));
+        const isBingInternal = url.includes('bing.com') && (
+          url.includes('/shop') ||
+          url.includes('/videos/search') ||
+          url.includes('/images/search') ||
+          url.includes('/news/search') ||
+          url.includes('/search?')
+        );
         return !isBingInternal;
       });
-    
+
     return decodedResults;
   }
 
-  async waitForResults(timeout = 15000) {
-    // Wait for Bing search results to load - needs more time for JS rendering
+  async waitForResults(options = {}) {
+    const timeout = this.resolveTimeout(options, 12000);
     try {
-      // Wait for h2 elements which contain result titles
-      await this.browserManager.waitForSelector('h2', { timeout });
-      
-      // Additional wait to ensure JavaScript has rendered content
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      await this.browserManager.waitForSelector('li.b_algo h2 a, #b_results h2 a', { state: 'attached', timeout });
     } catch (error) {
-      console.warn('Could not find Bing result selectors, proceeding anyway');
+      console.warn('[Bing] Could not find result selectors, proceeding anyway');
     }
   }
 }

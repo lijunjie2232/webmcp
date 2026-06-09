@@ -1,10 +1,12 @@
 import SearchManager from './SearchManager.js';
 import DeepSearch from './tool/DeepSearch.js';
 import PageParser from './tool/PageParser.js';
+import BrowserManager from './BrowserManager.js';
 
 // Simple MCP Server implementation for search functionality
 class SearchMCPServer {
   constructor(options = {}) {
+    this.options = options;
     this.searchManager = new SearchManager(options);
     this.deepSearch = new DeepSearch(options);
     this.pageParser = null; // Will be initialized when needed
@@ -28,6 +30,11 @@ class SearchMCPServer {
               type: 'string',
               description: '使用する検索エンジン (google, bing, duckduckgo, yahoojapan)',
               default: 'yahoojapan'
+            },
+            maxResults: {
+              type: 'number',
+              description: '取得する最大結果数（デフォルト: 10）',
+              default: 10
             },
             language: {
               type: 'string',
@@ -59,6 +66,11 @@ class SearchMCPServer {
               },
               description: '使用するエンジンのリスト (google, bing, duckduckgo, yahoojapan)',
               default: ['google', 'bing', 'duckduckgo', 'yahoojapan']
+            },
+            maxResults: {
+              type: 'number',
+              description: '各エンジンから取得する最大結果数（デフォルト: 10）',
+              default: 10
             },
             language: {
               type: 'string',
@@ -145,12 +157,12 @@ class SearchMCPServer {
             parseTimeout: {
               type: 'number',
               description: '解析のタイムアウト（ミリ秒）',
-              default: 60000
+              default: 15000
             },
             navigationTimeout: {
               type: 'number',
               description: 'ページ移動のタイムアウト（ミリ秒）',
-              default: 30000
+              default: 15000
             },
             waitUntil: {
               type: 'string',
@@ -174,228 +186,166 @@ class SearchMCPServer {
     ];
   }
 
-  async handleToolCall(toolName, args) {
-    console.log(`[MCP] === TOOL CALL STARTED ===`);
-    console.log(`[MCP] Tool: ${toolName}`);
-    console.log(`[MCP] Arguments:`, JSON.stringify(args, null, 2));
-    console.log(`[MCP] Timestamp: ${new Date().toISOString()}`);
-    
+  async handleToolCall(toolName, args = {}) {
+    console.error(`[MCP] === TOOL CALL STARTED: ${toolName} ===`);
     const startTime = Date.now();
-    
+
     try {
       // Normalize input: support both 'query' and 'keyword' parameters
       const normalizedArgs = { ...args };
       if (args.query && !args.keyword) {
         normalizedArgs.keyword = args.query;
       }
-      
+
       // For parse_url tool, also normalize 'query' to 'url' if 'url' is not provided
       if (toolName === 'parse_url') {
         if (args.query && !args.url) {
-          console.log(`[MCP] Normalizing 'query' parameter to 'url' for parse_url tool`);
           normalizedArgs.url = args.query;
         }
-        
-        // Validate that url is provided after normalization
         if (!normalizedArgs.url) {
           throw new Error(`Missing required parameter: 'url' must be provided for parse_url (received: ${JSON.stringify(args)})`);
         }
       }
-      
+
       // Validate that we have a keyword for search operations
       const requiresKeyword = ['search', 'search_multiple', 'deep_search'].includes(toolName);
       if (requiresKeyword && !normalizedArgs.keyword) {
         throw new Error(`Missing required parameter: 'keyword' or 'query' must be provided for ${toolName}`);
       }
-      
+
       let result;
       switch (toolName) {
-        case 'search':
-          console.log(`[MCP] Executing search tool`);
-          console.log(`[MCP] Keyword: ${normalizedArgs.keyword}`);
-          console.log(`[MCP] Engine: ${normalizedArgs.engine || 'yahoojapan'}`);
+        case 'search': {
           if (normalizedArgs.language) {
-            console.log(`[MCP] Language override: ${normalizedArgs.language}`);
             await this.setLanguage(normalizedArgs.language);
           }
-          result = await this.searchManager.search(normalizedArgs.keyword, normalizedArgs.engine || 'yahoojapan');
-          console.log(`[MCP] Search completed, found ${result.results?.length || 0} results`);
-          break;
-        
-        case 'search_multiple':
-          console.log(`[MCP] Executing search_multiple tool`);
-          console.log(`[MCP] Keyword: ${normalizedArgs.keyword}`);
-          console.log(`[MCP] Engines: ${(normalizedArgs.engines || ['google', 'bing', 'duckduckgo', 'yahoojapan']).join(', ')}`);
-          if (normalizedArgs.language) {
-            console.log(`[MCP] Language override: ${normalizedArgs.language}`);
-            await this.setLanguage(normalizedArgs.language);
-          }
-          result = await this.searchManager.searchMultipleEngines(
-            normalizedArgs.keyword, 
-            normalizedArgs.engines || ['google', 'bing', 'duckduckgo', 'yahoojapan']
+          const maxResults = normalizedArgs.maxResults ?? normalizedArgs.max_results;
+          result = await this.searchManager.search(
+            normalizedArgs.keyword,
+            normalizedArgs.engine || 'yahoojapan',
+            {
+              ...(maxResults !== undefined && { maxResults })
+            }
           );
-          console.log(`[MCP] Multiple search completed across ${Object.keys(result).length} engines`);
           break;
-        
-        case 'deep_search':
-          console.log(`[MCP] Executing deep_search tool`);
-          console.log(`[MCP] Keyword: ${normalizedArgs.keyword}`);
-          console.log(`[MCP] Engines: ${(normalizedArgs.engines || this.deepSearch.defaultEngines).join(', ')} (from ${normalizedArgs.engines ? 'args' : 'server default'})`);
-          console.log(`[MCP] Max results per engine: ${normalizedArgs.maxResultsPerEngine || this.deepSearch.defaultMaxResultsPerEngine} (from ${normalizedArgs.maxResultsPerEngine !== undefined ? 'args' : 'server default'})`);
-          console.log(`[MCP] Parser count: ${normalizedArgs.parserNum || this.deepSearch.parserNum} (from ${normalizedArgs.parserNum !== undefined ? 'args' : 'server default'})`);
+        }
+
+        case 'search_multiple': {
           if (normalizedArgs.language) {
-            console.log(`[MCP] Language override: ${normalizedArgs.language}`);
             await this.setLanguage(normalizedArgs.language);
           }
+          const maxResults = normalizedArgs.maxResults ?? normalizedArgs.max_results;
+          result = await this.searchManager.searchMultipleEngines(
+            normalizedArgs.keyword,
+            normalizedArgs.engines || ['google', 'bing', 'duckduckgo', 'yahoojapan'],
+            {
+              ...(maxResults !== undefined && { maxResults })
+            }
+          );
+          break;
+        }
+
+        case 'deep_search': {
+          if (normalizedArgs.language) {
+            await this.setLanguage(normalizedArgs.language);
+          }
+          const maxResultsPerEngine =
+            normalizedArgs.maxResultsPerEngine ??
+            normalizedArgs.max_results ??
+            normalizedArgs.maxResults;
+          const parserNum = normalizedArgs.parserNum ?? normalizedArgs.parser_num;
+          const timeoutMs = normalizedArgs.timeoutMs ?? normalizedArgs.timeout_ms;
           result = await this.deepSearch.deepSearch(normalizedArgs.keyword, {
             engines: normalizedArgs.engines,
-            maxResultsPerEngine: normalizedArgs.maxResultsPerEngine,
-            parserNum: normalizedArgs.parserNum
+            maxResultsPerEngine,
+            parserNum,
+            ...(timeoutMs !== undefined && { timeoutMs })
           });
-          console.log(`[MCP] Deep search completed, found ${result.length} documents`);
           break;
-        
+        }
+
         case 'get_available_engines':
-          console.log(`[MCP] Executing get_available_engines tool`);
           result = {
             engines: this.searchManager.getAvailableEngines()
           };
-          console.log(`[MCP] Available engines: ${result.engines.join(', ')}`);
           break;
-        
+
         case 'set_language':
-          console.log(`[MCP] Executing set_language tool`);
-          console.log(`[MCP] Setting language to: ${args.language}`);
           result = await this.setLanguage(args.language);
-          console.log(`[MCP] Language set successfully`);
           break;
-        
+
         case 'parse_url':
-          console.log(`[MCP] Executing parse_url tool`);
-          console.log(`[MCP] URL: ${normalizedArgs.url}`);
-          console.log(`[MCP] Options:`, JSON.stringify({
-            maxContentLength: normalizedArgs.maxContentLength,
-            parseTimeout: normalizedArgs.parseTimeout,
-            navigationTimeout: normalizedArgs.navigationTimeout,
-            waitUntil: normalizedArgs.waitUntil,
-            headless: normalizedArgs.headless
-          }, null, 2));
           result = await this.parsePage(normalizedArgs.url, {
-            maxContentLength: normalizedArgs.maxContentLength,
-            parseTimeout: normalizedArgs.parseTimeout,
-            navigationTimeout: normalizedArgs.navigationTimeout,
-            waitUntil: normalizedArgs.waitUntil,
-            headless: normalizedArgs.headless,
-            maxRetries: normalizedArgs.maxRetries
+            ...(normalizedArgs.maxContentLength !== undefined && { maxContentLength: normalizedArgs.maxContentLength }),
+            ...(normalizedArgs.parseTimeout !== undefined && { parseTimeout: normalizedArgs.parseTimeout }),
+            ...(normalizedArgs.navigationTimeout !== undefined && { navigationTimeout: normalizedArgs.navigationTimeout }),
+            ...(normalizedArgs.waitUntil !== undefined && { waitUntil: normalizedArgs.waitUntil }),
+            ...(normalizedArgs.headless !== undefined && { headless: normalizedArgs.headless }),
+            ...(normalizedArgs.maxRetries !== undefined && { maxRetries: normalizedArgs.maxRetries })
           });
-          console.log(`[MCP] Page parsed successfully: ${result.title}`);
           break;
-        
+
         default:
           throw new Error(`Unknown tool: ${toolName}`);
       }
-      
+
       const duration = Date.now() - startTime;
-      console.log(`[MCP] === TOOL CALL COMPLETED ===`);
-      console.log(`[MCP] Tool: ${toolName}`);
-      console.log(`[MCP] Duration: ${duration}ms`);
-      console.log(`[MCP] Result type: ${typeof result}`);
-      console.log(`[MCP] Result preview:`, JSON.stringify(result).substring(0, 300) + (JSON.stringify(result).length > 300 ? '...' : ''));
-      
+      console.error(`[MCP] === TOOL CALL COMPLETED: ${toolName} (${duration}ms) ===`);
       return result;
     } catch (error) {
       const duration = Date.now() - startTime;
-      console.error(`[MCP] === TOOL CALL FAILED ===`);
-      console.error(`[MCP] Tool: ${toolName}`);
-      console.error(`[MCP] Error: ${error.message}`);
-      console.error(`[MCP] Duration: ${duration}ms`);
-      console.error(`[MCP] Stack trace:`, error.stack);
+      console.error(`[MCP] === TOOL CALL FAILED: ${toolName} (${duration}ms): ${error.message} ===`);
       throw error;
     }
   }
 
   async setLanguage(language) {
-    console.log(`[MCP] === SET LANGUAGE STARTED ===`);
-    console.log(`[MCP] Current language: ${this.currentLanguage}`);
-    console.log(`[MCP] New language: ${language}`);
-    
-    try {
-      this.currentLanguage = language;
-      
-      // Update options in searchManager
-      if (this.searchManager) {
-        this.searchManager.options = {
-          ...this.searchManager.options,
-          locale: language,
-          timezoneId: this.getTimezoneForLocale(language)
-        };
-      }
-      
-      if (this.deepSearch.browserManager) {
-        this.deepSearch.browserManager.locale = language;
-        this.deepSearch.browserManager.timezoneId = this.getTimezoneForLocale(language);
-        console.log(`[MCP] Updated deepSearch browser manager locale and timezone`);
-      }
-      
-      console.log(`[MCP] === SET LANGUAGE COMPLETED ===`);
-      console.log(`[MCP] Language successfully changed to: ${language}`);
-      return {
-        success: true,
-        language: language,
-        message: `Language set to ${language}`
+    this.currentLanguage = language;
+    const timezoneId = this.getTimezoneForLocale(language);
+
+    if (this.searchManager) {
+      this.searchManager.options = {
+        ...this.searchManager.options,
+        locale: language,
+        timezoneId
       };
-    } catch (error) {
-      console.error(`[MCP] === SET LANGUAGE FAILED ===`);
-      console.error(`[MCP] Error setting language:`, error.message);
-      console.error(`[MCP] Stack trace:`, error.stack);
-      throw error;
     }
+
+    if (this.deepSearch.browserManager) {
+      this.deepSearch.browserManager.locale = language;
+      this.deepSearch.browserManager.timezoneId = timezoneId;
+    }
+
+    return {
+      success: true,
+      language: language,
+      message: `Language set to ${language}`
+    };
   }
 
   async parsePage(url, options = {}) {
-    console.log(`[MCP] === PARSE PAGE STARTED ===`);
-    console.log(`[MCP] URL: ${url}`);
-    console.log(`[MCP] Options:`, JSON.stringify(options, null, 2));
-    
     try {
-      // Initialize page parser if not already done
       if (!this.pageParser) {
-        console.log(`[MCP] Initializing page parser for the first time`);
-        // Create a temporary browser manager for parsing
-        const BrowserManager = (await import('./BrowserManager.js')).default;
         const browserManager = new BrowserManager({
+          ...this.options,
           locale: this.currentLanguage,
           timezoneId: this.getTimezoneForLocale(this.currentLanguage),
           headless: options.headless !== undefined ? options.headless : true
         });
-        console.log(`[MCP] Creating browser manager with locale: ${this.currentLanguage}`);
         await browserManager.initialize();
-        console.log(`[MCP] Browser manager initialized`);
-        
+
         this.pageParser = new PageParser(browserManager, 'mcp-parser');
         await this.pageParser.initialize();
-        console.log(`[MCP] Page parser initialized`);
       }
-      
-      // Parse the page
-      console.log(`[MCP] Starting page parsing`);
-      const result = await this.pageParser.parse(url, options);
-      
-      console.log(`[MCP] === PARSE PAGE COMPLETED ===`);
-      console.log(`[MCP] Successfully parsed page: ${result.title}`);
-      console.log(`[MCP] Content length: ${result.content?.length || 0} characters`);
-      console.log(`[MCP] Status code: ${result.statusCode}`);
-      return result;
+
+      return await this.pageParser.parse(url, options);
     } catch (error) {
-      console.error(`[MCP] === PARSE PAGE FAILED ===`);
       console.error(`[MCP] Error parsing page:`, error.message);
-      console.error(`[MCP] Stack trace:`, error.stack);
       throw error;
     }
   }
 
   getTimezoneForLocale(locale) {
-    // Map common locales to timezones
     const timezoneMap = {
       'ja-JP': 'Asia/Tokyo',
       'en-US': 'America/New_York',
@@ -411,7 +361,7 @@ class SearchMCPServer {
       'ar-SA': 'Asia/Riyadh',
       'hi-IN': 'Asia/Kolkata'
     };
-    
+
     return timezoneMap[locale] || 'UTC';
   }
 
@@ -422,22 +372,21 @@ class SearchMCPServer {
   async cleanup() {
     await this.searchManager.cleanup();
     await this.deepSearch.cleanup();
-    
-    // Cleanup page parser if it exists
+
     if (this.pageParser) {
       await this.pageParser.destroy();
       this.pageParser = null;
     }
+
+    await BrowserManager.closeBrowser();
   }
 }
 
 // Example usage
 async function main() {
   const server = new SearchMCPServer();
-  
   console.log('Available tools:', server.getTools().map(t => t.name));
-  
-  // Example: Search for a keyword
+
   try {
     console.log('\n--- Searching Google for "cloudflare" ---');
     const results = await server.handleToolCall('search', { keyword: 'cloudflare', engine: 'google' });
@@ -445,15 +394,12 @@ async function main() {
   } catch (error) {
     console.error('Search failed:', error.message);
   }
-  
-  // Cleanup
+
   await server.cleanup();
 }
 
-// Export for use as MCP server
 export default SearchMCPServer;
 
-// Run example if this file is executed directly
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch(console.error);
 }

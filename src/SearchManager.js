@@ -3,97 +3,155 @@ import BingSearch from './engine/BingSearch.js';
 import DuckDuckGoSearch from './engine/DuckDuckGoSearch.js';
 import YahooJapanSearch from './engine/YahooJapanSearch.js';
 
+const TRACKING_PARAMS = new Set([
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+  'fbclid', 'gclid', 'yclid', 'msclkid', 'mc_cid', 'mc_eid', 'ref'
+]);
+
+export function normalizeUrlForDedup(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    u.hash = '';
+    for (const key of Array.from(u.searchParams.keys())) {
+      if (TRACKING_PARAMS.has(key.toLowerCase())) {
+        u.searchParams.delete(key);
+      }
+    }
+    let normalized = u.toString();
+    if (normalized.endsWith('/') && u.pathname !== '/') {
+      normalized = normalized.slice(0, -1);
+    }
+    return normalized;
+  } catch {
+    return rawUrl.trim().replace(/\/$/, '');
+  }
+}
+
 class SearchManager {
   constructor(options = {}) {
     this.options = options;
   }
 
-  getEngine(engineName) {
+  getEngine(engineName, overrideOptions = {}) {
+    const engineOptions = { ...this.options, ...overrideOptions };
     switch (engineName.toLowerCase()) {
       case 'google':
-        return new GoogleSearch(this.options);
+        return new GoogleSearch(engineOptions);
       case 'bing':
-        return new BingSearch(this.options);
+        return new BingSearch(engineOptions);
       case 'duckduckgo':
-        return new DuckDuckGoSearch(this.options);
+        return new DuckDuckGoSearch(engineOptions);
       case 'yahoojapan':
-        return new YahooJapanSearch(this.options);
+        return new YahooJapanSearch(engineOptions);
       default:
         return null;
     }
   }
 
-  async search(keyword, engine = 'google', options = {}) {
-    console.log(`[SearchManager] === SEARCH STARTED ===`);
-    console.log(`[SearchManager] Keyword: "${keyword}"`);
-    console.log(`[SearchManager] Engine: ${engine}`);
-    console.log(`[SearchManager] Options:`, JSON.stringify(options, null, 2));
-    
+  getFallbackOrder(primaryEngine) {
+    const locale = (this.options.locale || 'ja-JP').toLowerCase();
+    const order = locale.startsWith('ja')
+      ? ['yahoojapan', 'google', 'duckduckgo', 'bing']
+      : ['google', 'duckduckgo', 'bing', 'yahoojapan'];
+    return order.filter(e => e !== primaryEngine.toLowerCase());
+  }
+
+  async _searchSingleEngine(keyword, engine, options = {}) {
     const startTime = Date.now();
-    const searchEngine = this.getEngine(engine);
-    
+    const searchEngine = this.getEngine(engine, options);
+
     if (!searchEngine) {
       console.error(`[SearchManager] Error: Unsupported search engine: ${engine}`);
       throw new Error(`Unsupported search engine: ${engine}. Supported engines: google, bing, duckduckgo, yahoojapan`);
     }
 
     try {
-      console.log(`[SearchManager] Starting search on ${engine} for keyword: "${keyword}"`);
+      console.error(`[SearchManager] Starting search on ${engine} for keyword: "${keyword}"`);
       const results = await searchEngine.search(keyword, options);
       const duration = Date.now() - startTime;
-      
-      console.log(`[SearchManager] === SEARCH COMPLETED ===`);
-      console.log(`[SearchManager] Engine: ${engine}`);
-      console.log(`[SearchManager] Duration: ${duration}ms`);
-      console.log(`[SearchManager] Found ${results.results.length} results`);
-      
-      // Cleanup
-      await searchEngine.cleanup();
-      
+
+      console.error(`[SearchManager] Completed ${engine} in ${duration}ms (${results.results.length} results)`);
       return results;
     } catch (error) {
       const duration = Date.now() - startTime;
-      console.error(`[SearchManager] === SEARCH FAILED ===`);
-      console.error(`[SearchManager] Engine: ${engine}`);
-      console.error(`[SearchManager] Duration: ${duration}ms`);
-      console.error(`[SearchManager] Error:`, error.message);
-      
-      // Cleanup on error too
+      console.error(`[SearchManager] Failed ${engine} after ${duration}ms: ${error.message}`);
+      throw error;
+    } finally {
       try {
         await searchEngine.cleanup();
-      } catch (cleanupError) {
+      } catch {
         // Ignore cleanup errors
       }
-      
-      throw error;
     }
   }
 
+  async search(keyword, engine = 'google', options = {}) {
+    console.error(`[SearchManager] === SEARCH STARTED ===`);
+    console.error(`[SearchManager] Keyword: "${keyword}", Engine: ${engine}`);
+
+    const enableFallback = options.fallback !== false;
+    let primaryError = null;
+
+    try {
+      const primaryResult = await this._searchSingleEngine(keyword, engine, options);
+      if (primaryResult.results.length > 0 || !enableFallback) {
+        return primaryResult;
+      }
+      console.warn(`[SearchManager] Engine '${engine}' returned 0 results, trying fallback engines...`);
+    } catch (error) {
+      primaryError = error;
+      if (!enableFallback || error.message.startsWith('Unsupported search engine')) {
+        throw error;
+      }
+      console.warn(`[SearchManager] Engine '${engine}' failed (${error.message}), trying fallback engines...`);
+    }
+
+    // Try fallback engines in priority order
+    for (const fallbackEngine of this.getFallbackOrder(engine)) {
+      try {
+        const fallbackResult = await this._searchSingleEngine(keyword, fallbackEngine, options);
+        if (fallbackResult.results.length > 0) {
+          console.error(`[SearchManager] Fallback succeeded with '${fallbackEngine}' (${fallbackResult.results.length} results)`);
+          return {
+            ...fallbackResult,
+            fallbackFrom: engine
+          };
+        }
+      } catch (fbError) {
+        console.warn(`[SearchManager] Fallback engine '${fallbackEngine}' also failed: ${fbError.message}`);
+      }
+    }
+
+    if (primaryError) {
+      throw primaryError;
+    }
+
+    return {
+      engine,
+      keyword,
+      results: [],
+      timestamp: new Date().toISOString()
+    };
+  }
+
   async searchMultipleEngines(keyword, engines = ['google', 'bing', 'duckduckgo'], options = {}) {
-    console.log(`[SearchManager] === SEARCH MULTIPLE ENGINES STARTED ===`);
-    console.log(`[SearchManager] Keyword: "${keyword}"`);
-    console.log(`[SearchManager] Engines: ${engines.join(', ')}`);
-    console.log(`[SearchManager] Options:`, JSON.stringify(options, null, 2));
-    
+    console.error(`[SearchManager] === SEARCH MULTIPLE ENGINES STARTED ===`);
+    console.error(`[SearchManager] Keyword: "${keyword}", Engines: ${engines.join(', ')}`);
+
     const startTime = Date.now();
-    
-    // Execute searches in parallel to save time
+
+    // Execute searches in parallel (disable per-engine fallback to avoid duplicate work)
+    const perEngineOptions = { ...options, fallback: false };
     const searchPromises = engines.map(async (engine) => {
       try {
-        console.log(`[SearchManager] Searching on engine: ${engine}`);
-        // We use the shared instances, but since BrowserManager now supports shared browser,
-        // it's safer, though engines still share their own page property.
-        // For true safety, we should create fresh instances or ensure engines are stateless.
-        // For now, let's keep it sequential per engine instance but parallel across different engines.
-        const result = await this.search(keyword, engine, options);
-        console.log(`[SearchManager] Successfully searched on ${engine}, found ${result.results?.length || 0} results`);
+        const result = await this._searchSingleEngine(keyword, engine, perEngineOptions);
         return { engine, result };
       } catch (error) {
         console.error(`[SearchManager] Failed to search on ${engine}:`, error.message);
         return { engine, error: error.message };
       }
     });
-    
+
     const searchResults = await Promise.all(searchPromises);
     const results = {};
     searchResults.forEach(({ engine, result, error }) => {
@@ -103,24 +161,22 @@ class SearchManager {
         results[engine] = result;
       }
     });
-    
+
     const duration = Date.now() - startTime;
     const successfulEngines = Object.keys(results).filter(key => !results[key].error);
     const failedEngines = Object.keys(results).filter(key => results[key].error);
-    
-    console.log(`[SearchManager] === SEARCH MULTIPLE ENGINES COMPLETED ===`);
-    console.log(`[SearchManager] Duration: ${duration}ms`);
-    console.log(`[SearchManager] Successful engines: ${successfulEngines.length} (${successfulEngines.join(', ')})`);
+
+    console.error(`[SearchManager] === SEARCH MULTIPLE ENGINES COMPLETED (${duration}ms) ===`);
+    console.error(`[SearchManager] Successful: ${successfulEngines.length} (${successfulEngines.join(', ')})`);
     if (failedEngines.length > 0) {
-      console.log(`[SearchManager] Failed engines: ${failedEngines.length} (${failedEngines.join(', ')})`);
+      console.error(`[SearchManager] Failed: ${failedEngines.length} (${failedEngines.join(', ')})`);
     }
-    
+
     return results;
   }
 
   async cleanup() {
-    // No-op as engines are cleaned up after each search
-    // and BrowserManager handles the shared browser instance.
+    // Individual engines clean up their own page/context after each search.
   }
 
   getAvailableEngines() {
