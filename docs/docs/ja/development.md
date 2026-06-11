@@ -27,7 +27,7 @@ webmcp/
 
 ### コアコンポーネント
 
-1. **BrowserManager**: `cloakbrowser` でブラウザを管理
+1. **BrowserManager**: `camoufox-js`（デフォルト）または `cloakbrowser` でブラウザを管理
 2. **検索エンジン**: 各エンジンは `SearchEngineBase` を拡張
 3. **SearchManager**: 複数の検索エンジンを調整
 4. **DeepSearch**: 自動ページ解析付きの高度な検索

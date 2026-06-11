@@ -34,6 +34,15 @@ cd webmcp
 npm install
 ```
 
+## ブラウザエンジン
+
+デフォルトは [Camoufox](https://github.com/daijro/camoufox)（Firefoxベース）です。環境変数 `BROWSER_ENGINE` または `BrowserManager` の `browserEngine` オプションで [CloakBrowser](https://github.com/CloakHQ/CloakBrowser)（Chromiumベース）に切り替えられます。
+
+```bash
+BROWSER_ENGINE=cloakbrowser npx webmcp search "キーワード"
+npm run binary:sync:cloakbrowser   # CloakBrowser バイナリを取得
+```
+
 ## ドキュメント
 
 詳細なドキュメントは [docs](docs/) ディレクトリをご覧ください。mkdocs-materialで構築された多言語ドキュメントサイトがあります。
@@ -42,7 +51,7 @@ npm install
 
 ## 謝辞
 
-本プロジェクトは、人間確認を通過するためのChromiumブラウザモッドを提供してくださった [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) に感謝いたします。
+本プロジェクトは、アンチ検出ブラウザを提供してくださった [Camoufox](https://github.com/daijro/camoufox) と [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) に感謝いたします。
 
 ## ライセンス
 

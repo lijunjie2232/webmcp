@@ -48,8 +48,15 @@ yarn install
 ```
 
 This will install the required dependencies:
-- `cloakbrowser` ^0.3.27 - Browser automation with anti-detection features
-- `playwright-core` ^1.59.1 - Core Playwright library for browser control
+- `camoufox-js` ^0.13.0 - Default anti-detect browser engine (Firefox-based Camoufox)
+- `cloakbrowser` ^0.3.30 - Alternative anti-detect browser engine (Chromium-based)
+- `playwright-core` ^1.60.0 - Core Playwright library for browser control
+
+The browser engine defaults to Camoufox. Select CloakBrowser with the `BROWSER_ENGINE` environment variable:
+
+```bash
+BROWSER_ENGINE=cloakbrowser npx webmcp search "keyword"
+```
 
 ### 3. Verify Installation
 

@@ -34,6 +34,15 @@ cd webmcp
 npm install
 ```
 
+## Browser Engine
+
+The default engine is [Camoufox](https://github.com/daijro/camoufox) (Firefox-based). Switch to [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) (Chromium-based) via the `BROWSER_ENGINE` environment variable or the `browserEngine` option of `BrowserManager`.
+
+```bash
+BROWSER_ENGINE=cloakbrowser npx webmcp search "keyword"
+npm run binary:sync:cloakbrowser   # fetch the CloakBrowser binary
+```
+
 ## Documentation
 
 For detailed documentation, see the [docs](docs/) directory. We have a multilingual documentation site built with mkdocs-material.
@@ -42,7 +51,7 @@ Online documentation: https://lijunjie2232.github.io/webmcp/
 
 ## Acknowledgments
 
-Special thanks to [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) for providing the Chromium browser mod that passes human verification.
+Special thanks to [Camoufox](https://github.com/daijro/camoufox) and [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) for providing the anti-detect browser engines.
 
 ## License
 

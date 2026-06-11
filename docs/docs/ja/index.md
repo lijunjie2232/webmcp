@@ -26,7 +26,7 @@ WebMCPドキュメントへようこそ。WebMCPは、複数の検索エンジ�
 
 ## 謝辞
 
-人間確認を通過するためのChromiumブラウザモッドを提供してくださった [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) に特別な感謝を申し上げます。
+アンチ検出ブラウザを提供してくださった [Camoufox](https://github.com/daijro/camoufox) と [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) に特別な感謝を申し上げます。
 
 ## ライセンス
 

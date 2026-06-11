@@ -26,7 +26,7 @@ Welcome to WebMCP documentation. WebMCP is a powerful MCP (Model Context Protoco
 
 ## Acknowledgments
 
-Special thanks to [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) for providing the Chromium browser mod that passes human verification.
+Special thanks to [Camoufox](https://github.com/daijro/camoufox) and [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) for providing the anti-detect browser engines.
 
 ## License
 

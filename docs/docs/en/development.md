@@ -28,7 +28,7 @@ webmcp/
 
 ### Core Components
 
-1. **BrowserManager**: Manages browser instances using `cloakbrowser`
+1. **BrowserManager**: Manages browser instances using `camoufox-js` (default) or `cloakbrowser`
 2. **Search Engines**: Each engine extends `SearchEngineBase`
 3. **SearchManager**: Coordinates multiple search engines
 4. **DeepSearch**: Advanced search with automatic page parsing

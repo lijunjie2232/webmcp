@@ -40,8 +40,15 @@ npm install
 ```
 
 必要な依存関係:
-- `cloakbrowser` ^0.3.27 - アンチ検出機能を備えたブラウザ自動化
-- `playwright-core` ^1.59.1 - ブラウザ制御のためのコアPlaywrightライブラリ
+- `camoufox-js` ^0.13.0 - デフォルトのアンチ検出ブラウザエンジン（FirefoxベースのCamoufox）
+- `cloakbrowser` ^0.3.30 - 代替のアンチ検出ブラウザエンジン（Chromiumベース）
+- `playwright-core` ^1.60.0 - ブラウザ制御のためのコアPlaywrightライブラリ
+
+ブラウザエンジンはデフォルトでCamoufoxです。`BROWSER_ENGINE` 環境変数でCloakBrowserに切り替えられます:
+
+```bash
+BROWSER_ENGINE=cloakbrowser npx webmcp search "キーワード"
+```
 
 ### 3. インストールの確認
 
