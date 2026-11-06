@@ -1,7 +1,7 @@
 import SearchManager from './SearchManager.js';
 import DeepSearch from './tool/DeepSearch.js';
 import PageParser from './tool/PageParser.js';
-import BrowserManager from './BrowserManager.js';
+import BrowserManager, { normalizeLocale } from './BrowserManager.js';
 
 // Simple MCP Server implementation for search functionality
 class SearchMCPServer {
@@ -10,11 +10,11 @@ class SearchMCPServer {
     this.searchManager = new SearchManager(options);
     this.deepSearch = new DeepSearch(options);
     this.pageParser = null; // Will be initialized when needed
-    this.currentLanguage = options.locale || 'ja-JP'; // Default to ja-JP
+    this.currentLanguage = normalizeLocale(options.locale); // Default to ja-JP
     this.tools = [
       {
         name: 'search',
-        description: '指定された検索エンジンを使用してウェブ検索を行います。一般的な事実、最新のニュース、広範な解説を収集するための主要なツールです。',
+        description: '指定された検索エンジンを使用してウェブ検索を行い、複数件の候補（タイトル・URL・スニペット）を取得します。取得した候補から適切なページを選び、webmcp_parse_url で本文・コンテキストを取得してください。',
         inputSchema: {
           type: 'object',
           properties: {
@@ -33,8 +33,8 @@ class SearchMCPServer {
             },
             maxResults: {
               type: 'number',
-              description: '取得する最大結果数（デフォルト: 10）',
-              default: 10
+              description: '取得する最大結果数（デフォルト: 20）',
+              default: 20
             },
             language: {
               type: 'string',
@@ -219,12 +219,12 @@ class SearchMCPServer {
           if (normalizedArgs.language) {
             await this.setLanguage(normalizedArgs.language);
           }
-          const maxResults = normalizedArgs.maxResults ?? normalizedArgs.max_results;
+          const maxResults = normalizedArgs.maxResults ?? normalizedArgs.max_results ?? 20;
           result = await this.searchManager.search(
             normalizedArgs.keyword,
             normalizedArgs.engine || 'yahoojapan',
             {
-              ...(maxResults !== undefined && { maxResults })
+              maxResults
             }
           );
           break;
@@ -300,26 +300,27 @@ class SearchMCPServer {
   }
 
   async setLanguage(language) {
-    this.currentLanguage = language;
-    const timezoneId = this.getTimezoneForLocale(language);
+    const normalizedLanguage = normalizeLocale(language);
+    this.currentLanguage = normalizedLanguage;
+    const timezoneId = this.getTimezoneForLocale(normalizedLanguage);
 
     if (this.searchManager) {
       this.searchManager.options = {
         ...this.searchManager.options,
-        locale: language,
+        locale: normalizedLanguage,
         timezoneId
       };
     }
 
     if (this.deepSearch.browserManager) {
-      this.deepSearch.browserManager.locale = language;
+      this.deepSearch.browserManager.locale = normalizedLanguage;
       this.deepSearch.browserManager.timezoneId = timezoneId;
     }
 
     return {
       success: true,
-      language: language,
-      message: `Language set to ${language}`
+      language: normalizedLanguage,
+      message: `Language set to ${normalizedLanguage}`
     };
   }
 

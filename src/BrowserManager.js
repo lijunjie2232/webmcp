@@ -14,6 +14,57 @@ const CLOAKBROWSER_PATH = path.join(BROWSER_DIR, 'cloakbrowser', 'chrome');
 
 const DEFAULT_ENGINE = 'camoufox';
 const SUPPORTED_ENGINES = ['camoufox', 'cloakbrowser'];
+const DEFAULT_LOCALE = 'ja-JP';
+
+const SHORT_LOCALE_MAP = {
+  ja: 'ja-JP',
+  jp: 'ja-JP',
+  en: 'en-US',
+  zh: 'zh-CN',
+  'zh-hans': 'zh-CN',
+  'zh-hant': 'zh-TW',
+  ko: 'ko-KR',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-BR',
+  ru: 'ru-RU',
+  ar: 'ar-SA',
+  hi: 'hi-IN',
+};
+
+/**
+ * Normalize locale strings to a full BCP-47 language-REGION tag (e.g. "ja" -> "ja-JP").
+ * camoufox-js crashes inside StatisticalLocaleSelector.loadLanguageData when given
+ * a bare 2-letter language code without a region ("Cannot read properties of undefined (reading 'filter')").
+ */
+export function normalizeLocale(locale) {
+  if (!locale || typeof locale !== 'string') {
+    return DEFAULT_LOCALE;
+  }
+
+  const cleaned = locale.trim().replace(/_/g, '-');
+  if (!cleaned) {
+    return DEFAULT_LOCALE;
+  }
+
+  const mapped = SHORT_LOCALE_MAP[cleaned.toLowerCase()];
+  if (mapped) {
+    return mapped;
+  }
+
+  const parts = cleaned.split('-').filter(Boolean);
+  if (parts.length >= 2) {
+    const lang = parts[0].toLowerCase();
+    const region = parts[parts.length - 1].toUpperCase();
+    if (/^[a-z]{2,3}$/.test(lang) && /^[A-Z]{2}$/.test(region)) {
+      return `${lang}-${region}`;
+    }
+  }
+
+  return DEFAULT_LOCALE;
+}
 
 class BrowserManager {
   static sharedBrowser = null;
@@ -24,7 +75,7 @@ class BrowserManager {
     this.context = null;
     this.page = null;
     // Default locale and timezone settings
-    this.locale = options.locale || 'ja-JP';
+    this.locale = normalizeLocale(options.locale);
     this.timezoneId = options.timezoneId || 'Asia/Tokyo';
     this.geolocation = options.geolocation || { latitude: 35.6895, longitude: 139.6917 };
     this.headless = options.headless !== undefined ? options.headless : true; // Default to headless mode
@@ -68,6 +119,7 @@ class BrowserManager {
           headless: this.headless
         });
       } else {
+        this.locale = normalizeLocale(this.locale);
         browser = await Camoufox({
           headless: this.headless,
           locale: this.locale

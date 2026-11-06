@@ -23,7 +23,7 @@ class BingSearch extends SearchEngineBase {
     return await this.performSearch(keyword, options);
   }
 
-  async extractResults(maxResults = 10) {
+  async extractResults(maxResults = 20) {
     const rawResults = await this.browserManager.evaluate((limit) => {
       const extractedResults = [];
       const seenUrls = new Set();

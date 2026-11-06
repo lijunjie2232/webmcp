@@ -23,7 +23,7 @@ class GoogleSearch extends SearchEngineBase {
     return await this.performSearch(keyword, options);
   }
 
-  async extractResults(maxResults = 10) {
+  async extractResults(maxResults = 20) {
     const page = this.browserManager.page;
     if (!page) {
       return [];

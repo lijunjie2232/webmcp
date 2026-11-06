@@ -34,7 +34,7 @@ class DuckDuckGoSearch extends SearchEngineBase {
     return await this.performSearch(keyword, options);
   }
 
-  async extractResults(maxResults = 10) {
+  async extractResults(maxResults = 20) {
     // Check for DuckDuckGo bot/CAPTCHA challenge
     const isBlocked = await this.browserManager.evaluate(() => {
       if (document.querySelector('.anomaly-modal, #challenge-form')) return true;

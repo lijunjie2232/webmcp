@@ -73,7 +73,7 @@ class SearchEngineBase {
   }
 
   // Abstract method to extract results specific to each search engine
-  async extractResults(maxResults = 10) {
+  async extractResults(maxResults = 20) {
     throw new Error('Method "extractResults" must be implemented by child classes');
   }
 
@@ -103,7 +103,7 @@ class SearchEngineBase {
   }
 
   // Clean and normalize extracted results
-  normalizeResults(results, maxResults = 10) {
+  normalizeResults(results, maxResults = 20) {
     const seen = new Set();
     const cleaned = [];
 
@@ -132,7 +132,7 @@ class SearchEngineBase {
 
   // Common method to perform search using browser
   async performSearch(keyword, options = {}) {
-    const maxResults = options.maxResults || 10;
+    const maxResults = options.maxResults || 20;
     const timeout = options.timeout || 15000;
     const deadline = Date.now() + timeout;
 

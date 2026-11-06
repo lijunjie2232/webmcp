@@ -1,16 +1,66 @@
-import SearchEngineBase from './SearchEngineBase.js';
+import SearchEngineBase, { filterIrrelevantResults } from './SearchEngineBase.js';
 
 class YahooJapanSearch extends SearchEngineBase {
   constructor(options = {}) {
     super('YahooJapan', 'https://search.yahoo.co.jp/search?p=', options);
   }
 
-  async search(keyword, options = {}) {
-    console.error(`[YahooJapan] Searching for: ${keyword}`);
-    return await this.performSearch(keyword, options);
+  buildSearchUrl(keyword, options = {}) {
+    const encodedKeyword = encodeURIComponent(keyword);
+    const start = options.start && options.start > 1 ? `&ei=UTF-8&x=nl&b=${options.start}` : '';
+    return `${this.baseUrl}${encodedKeyword}${start}`;
   }
 
-  async extractResults(maxResults = 10) {
+  async search(keyword, options = {}) {
+    console.error(`[YahooJapan] Searching for: ${keyword}`);
+    const maxResults = options.maxResults || 20;
+    const totalTimeout = options.timeout || 20000;
+    const deadline = Date.now() + totalTimeout;
+
+    // Yahoo Japan renders ~10 organic results per page; paginate when more are requested.
+    const firstPage = await this.performSearch(keyword, {
+      ...options,
+      maxResults,
+      start: 1
+    });
+
+    if (maxResults <= 10 || firstPage.results.length >= maxResults) {
+      return firstPage;
+    }
+
+    const combined = [...firstPage.results];
+    const maxPages = Math.min(3, Math.ceil(maxResults / 10));
+
+    for (let pageIndex = 1; pageIndex < maxPages; pageIndex++) {
+      const remaining = deadline - Date.now();
+      if (remaining < 2500 || combined.length >= maxResults) break;
+
+      try {
+        const nextPage = await this.performSearch(keyword, {
+          ...options,
+          maxResults,
+          start: pageIndex * 10 + 1,
+          timeout: remaining
+        });
+        if (!nextPage.results.length) break;
+        combined.push(...nextPage.results);
+      } catch (error) {
+        console.warn(`[YahooJapan] Pagination page ${pageIndex + 1} failed: ${error.message}`);
+        break;
+      }
+    }
+
+    const normalized = this.normalizeResults(combined, maxResults);
+    const results = filterIrrelevantResults(keyword, normalized);
+    return {
+      engine: this.name,
+      keyword,
+      results,
+      timestamp: new Date().toISOString()
+    };
+  }
+
+  async extractResults(maxResults = 20) {
     const results = await this.browserManager.evaluate((limit) => {
       const extractedResults = [];
       const seenUrls = new Set();
