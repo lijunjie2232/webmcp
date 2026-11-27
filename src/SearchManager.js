@@ -27,9 +27,38 @@ export function normalizeUrlForDedup(rawUrl) {
   }
 }
 
+const SEARCH_CACHE_TTL_MS = 60_000;
+const SEARCH_CACHE_MAX_ENTRIES = 100;
+
 class SearchManager {
   constructor(options = {}) {
     this.options = options;
+    this.cache = new Map();
+  }
+
+  _cacheKey(engine, keyword, options = {}) {
+    const locale = (options.locale || this.options.locale || 'ja-JP').toLowerCase();
+    const maxResults = options.maxResults || 10;
+    return `${engine.toLowerCase()}|${locale}|${maxResults}|${String(keyword || '').trim()}`;
+  }
+
+  _getCached(key) {
+    const entry = this.cache.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this.cache.delete(key);
+      return null;
+    }
+    return entry.value;
+  }
+
+  _setCached(key, value) {
+    if (!value || !Array.isArray(value.results) || value.results.length === 0) return;
+    if (this.cache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey !== undefined) this.cache.delete(oldestKey);
+    }
+    this.cache.set(key, { value, expiresAt: Date.now() + SEARCH_CACHE_TTL_MS });
   }
 
   getEngine(engineName, overrideOptions = {}) {
@@ -58,6 +87,13 @@ class SearchManager {
 
   async _searchSingleEngine(keyword, engine, options = {}) {
     const startTime = Date.now();
+    const cacheKey = this._cacheKey(engine, keyword, options);
+    const cached = this._getCached(cacheKey);
+    if (cached) {
+      console.error(`[SearchManager] Cache hit for ${engine} ("${keyword}", ${cached.results.length} results)`);
+      return cached;
+    }
+
     const searchEngine = this.getEngine(engine, options);
 
     if (!searchEngine) {
@@ -70,6 +106,7 @@ class SearchManager {
       const results = await searchEngine.search(keyword, options);
       const duration = Date.now() - startTime;
 
+      this._setCached(cacheKey, results);
       console.error(`[SearchManager] Completed ${engine} in ${duration}ms (${results.results.length} results)`);
       return results;
     } catch (error) {

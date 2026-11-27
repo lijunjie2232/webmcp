@@ -170,12 +170,12 @@ class BrowserManager {
     console.error(`[BrowserManager] New page created with locale: ${this.locale}, timezone: ${this.timezoneId}`);
 
     if (this.blockResources) {
-      // Block unnecessary resources to accelerate page load
+      const blockedTypes = new Set(['image', 'media', 'font', 'stylesheet', 'imageset', 'other']);
+      const blockedTrackerRe = /(?:doubleclick\.net|googlesyndication\.com|google-analytics\.com|googletagmanager\.com|ads-twitter\.com|connect\.facebook\.net|yimg\.jp\/bdv|s\.yimg\.jp\/images\/listing)/i;
+      // Block unnecessary resources & analytics trackers to accelerate page load
       await this.page.route('**/*', (route) => {
-        const resourceType = route.request().resourceType();
-        const blockList = ['image', 'media', 'font', 'stylesheet', 'imageset', 'other'];
-
-        if (blockList.includes(resourceType)) {
+        const req = route.request();
+        if (blockedTypes.has(req.resourceType()) || blockedTrackerRe.test(req.url())) {
           route.abort().catch(() => {});
         } else {
           route.continue().catch(() => {});

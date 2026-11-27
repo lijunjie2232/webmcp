@@ -33,8 +33,8 @@ class SearchMCPServer {
             },
             maxResults: {
               type: 'number',
-              description: '取得する最大結果数（デフォルト: 20）',
-              default: 20
+              description: '取得する最大結果数（デフォルト: 10）',
+              default: 10
             },
             language: {
               type: 'string',
@@ -219,7 +219,7 @@ class SearchMCPServer {
           if (normalizedArgs.language) {
             await this.setLanguage(normalizedArgs.language);
           }
-          const maxResults = normalizedArgs.maxResults ?? normalizedArgs.max_results ?? 20;
+          const maxResults = normalizedArgs.maxResults ?? normalizedArgs.max_results ?? 10;
           result = await this.searchManager.search(
             normalizedArgs.keyword,
             normalizedArgs.engine || 'yahoojapan',
