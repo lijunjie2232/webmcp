@@ -1,112 +1,40 @@
-# インストールガイド
-
-このガイドでは、WebMCPをシステムにセットアップする方法を説明します。
-
-## クイックスタート（CLIモード）
-
-リポジトリをクローンせずに、npxで直接使用できます:
-
-```bash
-# npxで直接使用（インストール不要）
-npx webmcp search "キーワード"
-
-# またはグローバルにインストール
-npm install -g webmcp
-webmcp search "キーワード"
-```
-
-詳細なCLIコマンドについては、[使用方法](usage.md)をご覧ください。
+# インストールと設定
 
 ## 前提条件
 
-ソースからWebMCPをインストールする前に、以下がインストールされていることを確認してください:
+- **Node.js** v20 以上
+- **pnpm** または **npm**
 
-- **Node.js**（バージョン18以上）
-- **npm** または **yarn** パッケージマネージャー
-
-## インストール手順
-
-### 1. プロジェクトのクローン
+## 依存関係とブラウザバイナリのセットアップ
 
 ```bash
-git clone <repository-url>
-cd webmcp
+pnpm install
+
+# Camoufox バイナリの同期（デフォルトエンジン）
+pnpm binary:sync          # または ./setup-camoufox.sh
+
+# 任意: CloakBrowser を使用する場合（BROWSER_ENGINE=cloakbrowser）
+pnpm binary:sync:cloakbrowser   # または ./setup-cloakbrowser.sh
 ```
 
-### 2. 依存関係のインストール
+主要依存関係: `@modelcontextprotocol/sdk`, `camoufox-js`, `cloakbrowser`, `playwright-core`, `pdf-parse`, `node-fetch`。
 
-```bash
-npm install
-```
+## 環境変数
 
-必要な依存関係:
-- `camoufox-js` ^0.13.0 - デフォルトのアンチ検出ブラウザエンジン（FirefoxベースのCamoufox）
-- `cloakbrowser` ^0.3.30 - 代替のアンチ検出ブラウザエンジン（Chromiumベース）
-- `playwright-core` ^1.60.0 - ブラウザ制御のためのコアPlaywrightライブラリ
+| 変数名 | デフォルト | 適用範囲・説明 |
+| :--- | :--- | :--- |
+| `BROWSER_ENGINE` | `camoufox` | `BrowserManager` で使用するブラウザエンジン（`camoufox` \| `cloakbrowser`）。 |
+| `SEARCH_LOCALE` | `ja-JP` | `src/MCPServerWrapper.js` のみで読み込まれる初期ロケール。 |
+| `DEEP_SEARCH_ENGINES` | `yahoojapan` | `deep_search` の既定エンジン（カンマ区切り）。 |
+| `DEEP_SEARCH_MAX_RESULTS` | `3` | `deep_search` のエンジンあたり取得件数。 |
+| `DEEP_SEARCH_PARALLEL_NUM` | `5` | `deep_search` の並列 `PageParser` ワーカー数。 |
+| `DEEP_SEARCH_TIMEOUT_MS` | `22000` | `deep_search` の全体タイムアウト予算（ms、最小 `2000`）。 |
 
-ブラウザエンジンはデフォルトでCamoufoxです。`BROWSER_ENGINE` 環境変数でCloakBrowserに切り替えられます:
+## コンストラクタオプション (`SearchMCPServer`)
 
-```bash
-BROWSER_ENGINE=cloakbrowser npx webmcp search "キーワード"
-```
-
-### 3. インストールの確認
-
-```bash
-node tests/test-deep-search.js
-```
-
-## システム要件
-
-- **OS**: Linux（推奨）、macOS、Windows
-- **メモリ**: 最小2GB RAM、推奨4GB RAM以上
-- **ストレージ**: 約500MB
-
-## 設定オプション
-
-```javascript
-import SearchMCPServer from './src/SearchMCPServer.js';
-
-const server = new SearchMCPServer({
-  locale: 'ja-JP',
-  timezoneId: 'Asia/Tokyo',
-  geolocation: { latitude: 35.6895, longitude: 139.6917 }
-});
-```
-
-| オプション | 型 | デフォルト | 説明 |
-|--------|------|---------|-------------|
-| `locale` | 文字列 | `'ja-JP'` | 言語/ロケールコード |
-| `timezoneId` | 文字列 | `'Asia/Tokyo'` | タイムゾーン識別子 |
-| `geolocation` | オブジェクト | 東京座標 | 地理座標 |
-| `parserNum` | 数値 | `2` | 並列パーサー数 |
-
-### 環境変数
-
-以下のオプションは環境変数経由でも設定可能です：
-
-| 変数名 | 説明 | デフォルト値 |
-|----------|-------------|---------|
-| `SEARCH_LOCALE` | 検索のデフォルト言語/ロケール | `ja-JP` |
-| `DEEP_SEARCH_PARALLEL_NUM` | ディープサーチの並列ページパーサー数 | `2` |
-| `DEEP_SEARCH_ENGINES` | ディープサーチのデフォルトエンジンリスト | `yahoojapan` |
-| `DEEP_SEARCH_MAX_RESULTS` | ディープサーチの1エンジンあたりの最大取得件数 | `3` |
-
-## トラブルシューティング
-
-### ブラウザ起動失敗
-- 権限を確認
-- `npm clean-install` で再インストール
-
-### ネットワーク問題
-- インターネット接続を確認
-- ファイアウォール設定を確認
-
-### メモリエラー
-- `parserNum` を減らす（1-2）
-- `maxResultsPerEngine` を減らす
-
-## 次のステップ
-
-- [使用方法](usage.md) - MCPサーバーの使用方法
-- [開発ガイド](development.md) - アーキテクチャと貢献
+プログラムから `SearchMCPServer` を初期化する際は以下のオプションが利用可能です：
+- `locale`（デフォルト `'ja-JP'`）
+- `browserEngine`（`'camoufox'` | `'cloakbrowser'`）
+- `headless`（デフォルト `true`）
+- `blockResources`（デフォルト `true`）
+- `engines`, `maxResultsPerEngine`, `parserNum`, `timeoutMs`

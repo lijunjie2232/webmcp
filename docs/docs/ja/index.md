@@ -1,33 +1,17 @@
-# WebMCP ドキュメント
+# WebMCP
 
-WebMCPドキュメントへようこそ。WebMCPは、複数の検索エンジンを使用して高度な検索機能と深いコンテンツ抽出を提供する強力なMCP（Model Context Protocol）サーバーです。
-
-## クイックリンク
-
-- [インストールガイド](installation.md) - WebMCPを使い始める
-- [使用方法](usage.md) - WebMCPの使用方法を学ぶ
-- [開発ガイド](development.md) - WebMCPに貢献・拡張する
+**WebMCP** は、**Camoufox**（デフォルト、Firefox ベース）および **CloakBrowser**（Chromium ベース）に対応した Model Context Protocol (MCP) ウェブ検索・ディープサーチ・HTML/PDF 解析サーバーです。
 
 ## 主な機能
 
-- **複数エンジン対応**: Google、Bing、DuckDuckGo、Yahoo Japanで検索
-- **ディープサーチ**: 検索結果ページを自動的に解析して完全なコンテンツを抽出
-- **言語ローカライゼーション**: 地域固有の検索結果のために任意の言語/ロケールを設定
-- **並列処理**: 複数のページを効率的に同時に解析
-- **リソース最適化**: 高速なページ読み込みのためのスマートなリソースブロック
-- **MCP互換**: LangChainおよび他のMCPクライアントとの簡単な統合
+- **マルチ検索エンジン対応**: `yahoojapan`（MCP デフォルト）・`google`・`bing`・`duckduckgo` に対応。単一エンジン検索時は失敗・0件時に他エンジンへ自動フォールバックします。
+- **ディープサーチ (`deep_search`)**: 複数エンジン検索、URL 正規化・重複排除、関連度ランキング、および並列 `PageParser` 抽出を実行します。
+- **URL・PDF 解析 (`parse_url`)**: インライン Markdown リンクを保持したセマンティック HTML 本文抽出、不要リソース遮断、および `pdf-parse` による PDF テキスト抽出に対応します。
+- **ブラウザエンジン選択**: デフォルトは `camoufox`、`BROWSER_ENGINE=cloakbrowser` で CloakBrowser へ切り替え可能です。
+- **ロケール自動正規化**: `ja` → `ja-JP`、`en` → `en-US` などの短縮ロケールを BCP-47 形式へ自動変換します。
 
-## サポートされている検索エンジン
+## 次のステップ
 
-- ✅ Google
-- ✅ Bing
-- ✅ DuckDuckGo
-- ✅ Yahoo Japan
-
-## 謝辞
-
-アンチ検出ブラウザを提供してくださった [Camoufox](https://github.com/daijro/camoufox) と [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) に特別な感謝を申し上げます。
-
-## ライセンス
-
-このプロジェクトはGNU General Public License v3.0の下でライセンスされています - 詳細は [LICENSE](../LICENSE) ファイルをご覧ください。
+- [インストールと設定](./installation.md)
+- [使用方法](./usage.md)
+- [開発ガイド](./development.md)

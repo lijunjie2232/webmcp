@@ -1,33 +1,17 @@
-# WebMCP Documentation
+# WebMCP
 
-Welcome to WebMCP documentation. WebMCP is a powerful MCP (Model Context Protocol) server that provides advanced search capabilities using multiple search engines with deep content extraction.
+**WebMCP** is a Model Context Protocol (MCP) server for multi-engine web search, deep search, and HTML/PDF content extraction, powered by **Camoufox** (default, Firefox-based) and **CloakBrowser** (Chromium-based).
 
-## Quick Links
+## Key Features
 
-- [Installation Guide](installation.md) - Get started with WebMCP
-- [Usage Guide](usage.md) - Learn how to use WebMCP
-- [Development Guide](development.md) - Contribute and extend WebMCP
+- **Multi-Engine Search**: Supports `yahoojapan` (MCP default), `google`, `bing`, and `duckduckgo` with automatic cross-engine fallback on single-engine search.
+- **Deep Search (`deep_search`)**: Parallel multi-engine search, URL normalization & deduplication, relevance ranking, and concurrent `PageParser` extraction.
+- **URL & PDF Parsing (`parse_url`)**: Semantic HTML main-content extraction with inline Markdown links, resource blocking, and PDF extraction via `pdf-parse`.
+- **Configurable Browser Engine**: Defaults to `camoufox`; switch to `cloakbrowser` via `BROWSER_ENGINE=cloakbrowser`.
+- **Locale Normalization**: Automatically normalizes short locale codes (`ja` → `ja-JP`, `en` → `en-US`, etc.) to BCP-47 tags.
 
-## Features
+## Next Steps
 
-- **Multi-Engine Support**: Search across Google, Bing, DuckDuckGo, and Yahoo Japan
-- **Deep Search**: Automatically parse search result pages to extract complete content
-- **Language Localization**: Set any language/locale for region-specific search results
-- **Parallel Processing**: Efficiently parse multiple pages simultaneously
-- **Resource Optimization**: Smart resource blocking for faster page loads
-- **MCP Compatible**: Easy integration with LangChain and other MCP clients
-
-## Supported Search Engines
-
-- ✅ Google
-- ✅ Bing
-- ✅ DuckDuckGo
-- ✅ Yahoo Japan
-
-## Acknowledgments
-
-Special thanks to [Camoufox](https://github.com/daijro/camoufox) and [CloakBrowser](https://github.com/CloakHQ/CloakBrowser) for providing the anti-detect browser engines.
-
-## License
-
-This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](../LICENSE) file for details.
+- [Installation](./installation.md)
+- [Usage](./usage.md)
+- [Development](./development.md)
